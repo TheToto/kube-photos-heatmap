@@ -1280,6 +1280,7 @@
       const ARCHIVE_ROOT = 'https://thetoto.github.io/kube-photos-archive';
       const PHOTOS_URL = `${ARCHIVE_ROOT}/photos.json`;
       const PHOTO_URL = (id) => `${ARCHIVE_ROOT}/photos/${id}.webp`;
+      const PHOTO_REPO_URL = (id) => `https://raw.githubusercontent.com/TheToto/kube-photos-archive/master/photos/${id}.webp`;
       const TILES_ROOT = 'https://raw.githubusercontent.com/TheToto/kube-photos-heatmap/tiles/';
 
       // Carte complète générée depuis les chunks de la DB Kube (312 114 chunks).
@@ -2152,7 +2153,7 @@
         lbUser.textContent = `Photos de ${p.user}`;
         lbZone.disabled = !p.inMap;
         lbZip.disabled = !p.inMap;
-        lbOriginal.href = p.fallbackUrl || p.photoUrl || PHOTO_URL(p.id);
+        lbOriginal.href = PHOTO_REPO_URL(p.id);
         lbCounter.textContent = lightbox.list.length > 1
           ? `${lightbox.index + 1} / ${lightbox.list.length}`
           : `ID ${p.id}`;
