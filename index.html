@@ -1,261 +1,3179 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="fr">
 
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>Kube Map</title>
-  <link rel="stylesheet" href="https://unpkg.com/leaflet/dist/leaflet.css">
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.css" />
-  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster/dist/MarkerCluster.Default.css" />
+  <title>Kube Photos Archive — Carte & exploration</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2339a8c6'/%3E%3Ccircle cx='16' cy='16' r='8' fill='%23f97316'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
   <style>
-    #map {
+    :root {
+      --ocean: #39a8c6;
+      --ocean-empty: #0d2f46;
+      --panel: #ffffff;
+      --bg: #f1f5f9;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --accent: #0ea5e9;
+      --accent-dark: #0369a1;
+      --accent-soft: #e0f2fe;
+      --shadow: 0 10px 30px rgba(15, 23, 42, 0.12);
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      height: 100%;
+      margin: 0;
+    }
+
+    body {
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      color: var(--text);
+      background: #0b1c26;
+      overflow: hidden;
+    }
+
+    .hidden { display: none !important; }
+
+    #app {
+      display: flex;
+      width: 100%;
       height: 100vh;
+      overflow: hidden;
+    }
+
+    /* ---------- Carte ---------- */
+    #map-wrap {
+      position: relative;
+      flex: 1 1 auto;
+      min-width: 0;
+      height: 100%;
+    }
+
+    #map {
+      position: absolute;
+      inset: 0;
+      background: var(--ocean-empty);
     }
 
     img.leaflet-tile {
       image-rendering: pixelated;
     }
 
-    .leaflet-control-custom {
-      background-color: white;
-      padding: 5px;
+    #coordHud {
+      position: absolute;
+      left: 10px;
+      bottom: 10px;
+      z-index: 500;
+      padding: 4px 9px;
+      border-radius: 6px;
+      background: rgba(15, 23, 42, 0.74);
+      color: #f8fafc;
+      font-size: 11px;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+      backdrop-filter: blur(4px);
+    }
+
+    #sidebarToggle {
+      position: absolute;
+      top: 10px;
+      right: 10px;
+      z-index: 1100;
+      padding: 7px 11px;
+      border: 1px solid rgba(15, 23, 42, 0.12);
+      border-radius: 8px;
+      background: #fff;
+      color: var(--text);
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
       cursor: pointer;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.18);
+    }
+
+    #sidebarToggle:hover { background: #f8fafc; }
+
+    .leaflet-control-fit a {
+      display: flex !important;
+      align-items: center;
+      justify-content: center;
+      width: 30px !important;
+      height: 30px !important;
+      font-size: 15px !important;
+      line-height: 1 !important;
+      text-decoration: none;
+      color: #0f172a;
+      cursor: pointer;
+    }
+
+    /* ---------- Marqueurs de la carte ---------- */
+    .kube-marker {
+      background: transparent;
+      border: none;
+    }
+
+    .cluster-pin {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border-radius: 50%;
+      border: 2px solid rgba(255, 255, 255, 0.92);
+      color: #fff;
+      font-weight: 700;
+      line-height: 1;
+      box-shadow: 0 2px 6px rgba(15, 23, 42, 0.4);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .cluster-pin.level-1 { background: #2563eb; }
+    .cluster-pin.level-2 { background: #7c3aed; }
+    .cluster-pin.level-3 { background: #ea580c; }
+    .cluster-pin.level-4 { background: #dc2626; }
+
+    .photo-pin {
+      width: 12px;
+      height: 12px;
+      margin: 1px;
+      border-radius: 50%;
+      background: #f97316;
+      border: 2px solid #fff;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.55);
+    }
+
+    /* ---------- Popups Leaflet ---------- */
+    .leaflet-popup-content-wrapper {
+      border-radius: 12px;
+      box-shadow: var(--shadow);
+    }
+
+    .leaflet-popup-content {
+      margin: 10px 12px;
+      line-height: 1.35;
+      width: auto !important;
+    }
+
+    .map-popup { width: 235px; }
+
+    .popup-img-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      border-radius: 8px;
+      overflow: hidden;
+      background: #e2e8f0;
+      margin-bottom: 8px;
+    }
+
+    .popup-img-wrap img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .popup-img-wrap.img-missing::after,
+    .thumb-wrap.img-missing::after,
+    .lb-image-wrap.img-missing::after {
+      content: "Image indisponible";
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11.5px;
+      color: var(--muted);
+      background: repeating-linear-gradient(
+        45deg, #e2e8f0, #e2e8f0 10px, #edf2f7 10px, #edf2f7 20px
+      );
+      text-align: center;
+      padding: 6px;
+    }
+
+    .lb-image-wrap.img-missing::after {
+      color: #cbd5e1;
+      background: #0f172a;
+      font-size: 13px;
+    }
+
+    .popup-title {
+      font-size: 14px;
+      font-weight: 700;
+      line-height: 1.25;
+      margin-bottom: 3px;
+      word-break: break-word;
+    }
+
+    .popup-meta {
+      font-size: 11.5px;
+      color: var(--muted);
+      line-height: 1.45;
+    }
+
+    .popup-user {
+      font-size: 12px;
+      margin-top: 4px;
+    }
+
+    .popup-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-top: 8px;
+    }
+
+    .zone-mini-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 4px;
+      margin: 7px 0;
+    }
+
+    .zone-mini-grid button {
+      padding: 0;
+      border: none;
+      border-radius: 5px;
+      overflow: hidden;
+      aspect-ratio: 1;
+      background: #e2e8f0;
+      cursor: pointer;
+    }
+
+    .zone-mini-grid img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .zone-mini-grid .img-missing::after { font-size: 8px; }
+
+    /* ---------- Sidebar ---------- */
+    #sidebar {
+      position: relative;
+      flex: 0 0 var(--sidebar-width, 560px);
+      width: var(--sidebar-width, 560px);
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      background: var(--panel);
+      border-left: 1px solid var(--border);
+      box-shadow: -8px 0 28px rgba(15, 23, 42, 0.12);
+      z-index: 1200;
+    }
+
+    #sidebar.collapsed { display: none; }
+
+    .sidebar-resizer {
+      position: absolute;
+      left: -5px;
+      top: 0;
+      bottom: 0;
+      width: 10px;
+      z-index: 1300;
+      cursor: col-resize;
+      touch-action: none;
+      outline: none;
+    }
+
+    .sidebar-resizer::before {
+      content: '';
+      position: absolute;
+      left: 4px;
+      top: 50%;
+      transform: translateY(-50%);
+      width: 2px;
+      height: 46px;
+      border-radius: 2px;
+      background: #cbd5e1;
+      transition: background 0.15s ease;
+    }
+
+    .sidebar-resizer::after {
+      content: '';
+      position: absolute;
+      left: 4px;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: transparent;
+      transition: background 0.15s ease;
+    }
+
+    .sidebar-resizer:hover::after,
+    .sidebar-resizer:focus-visible::after,
+    #sidebar.resizing .sidebar-resizer::after {
+      background: var(--accent);
+    }
+
+    .sidebar-resizer:hover::before,
+    .sidebar-resizer:focus-visible::before,
+    #sidebar.resizing .sidebar-resizer::before {
+      background: var(--accent);
+    }
+
+    body.sidebar-resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
+
+    body.sidebar-resizing #map { pointer-events: none; }
+
+    .sidebar-head {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 13px 14px 11px;
+      border-bottom: 1px solid var(--border);
+      background: linear-gradient(180deg, #ffffff, #f8fafc);
+    }
+
+    .brand-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .brand-row h1 {
+      margin: 0;
+      font-size: 17px;
+      letter-spacing: -0.02em;
+    }
+
+    .badge-soft {
+      padding: 2px 6px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font-size: 10px;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+
+    .stats {
+      margin-top: 3px;
+      font-size: 11px;
+      color: var(--muted);
+      line-height: 1.35;
+    }
+
+    .head-actions {
+      display: flex;
+      gap: 4px;
+      flex-shrink: 0;
+    }
+
+    .icon-btn {
+      width: 29px;
+      height: 29px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fff;
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .icon-btn:hover { background: var(--bg); }
+
+    .sidebar-scroll {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+
+    /* ---------- Filtres ---------- */
+    .filter-panel {
+      padding: 12px 14px 10px;
+      border-bottom: 1px solid var(--border);
+      background: #fff;
+    }
+
+    .combo {
+      position: relative;
+      min-width: 0;
+    }
+
+    .combo input {
+      width: 100%;
+      padding: 6px 23px 6px 7px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: 0;
+      outline: none;
+    }
+
+    .combo input::placeholder { color: var(--muted); opacity: 1; }
+
+    .combo input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(14, 165, 233, 0.14);
+    }
+
+    .combo-chevron {
+      position: absolute;
+      right: 7px;
+      top: 50%;
+      transform: translateY(-50%);
+      font-size: 10px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+
+    .combo.is-open .combo-chevron { transform: translateY(-50%) rotate(180deg); }
+
+    .combo-menu {
+      position: absolute;
+      top: calc(100% + 3px);
+      left: 0;
+      right: 0;
+      z-index: 40;
+      padding: 4px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: #fff;
+      box-shadow: var(--shadow);
+      text-transform: none;
+      letter-spacing: 0;
+      font-weight: 500;
+      color: var(--text);
+    }
+
+    .combo-options { max-height: 230px; overflow-y: auto; }
+
+    .combo-option {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      width: 100%;
+      padding: 6px 7px;
+      border: 0;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--text);
+      font: inherit;
+      font-size: 12px;
+      text-align: left;
+      text-transform: none;
+      letter-spacing: 0;
+      cursor: pointer;
+    }
+
+    .combo-option:hover,
+    .combo-option.is-active { background: var(--accent-soft); color: var(--accent-dark); }
+
+    .combo-option[aria-selected="true"] { font-weight: 700; }
+
+    .combo-option-name {
+      min-width: 0;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .combo-option-count {
+      flex-shrink: 0;
+      color: var(--muted);
+      font-size: 10.5px;
+      font-weight: 500;
+    }
+
+    .combo-empty {
+      padding: 8px 7px;
+      color: var(--muted);
+      font-size: 11.5px;
+    }
+
+    .filter-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 8px 9px;
+    }
+
+    .filter-grid label {
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 0;
+      font-size: 10.5px;
+      font-weight: 600;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .filter-grid select {
+      width: 100%;
+      padding: 6px 7px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      background: #fff;
+      font: inherit;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: 0;
+      outline: none;
+      cursor: pointer;
+    }
+
+    .filter-grid select:focus { border-color: var(--accent); }
+
+    .toggle-label .checkline {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      height: 30px;
+      font-size: 12px;
+      font-weight: 500;
+      color: var(--text);
+      text-transform: none;
+      letter-spacing: 0;
+      cursor: pointer;
+    }
+
+    .filter-footer {
+      display: flex;
+      align-items: flex-start;
+      justify-content: space-between;
+      gap: 8px;
+      margin-top: 9px;
+    }
+
+    .chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 5px;
+      flex: 1 1 auto;
+    }
+
+    .chip {
+      padding: 3px 7px;
+      border: none;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      font: inherit;
+      font-size: 10.5px;
+      font-weight: 600;
+      cursor: pointer;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .chip:hover { background: #bae6fd; }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 5px;
+      padding: 8px 12px;
+      border: 1px solid transparent;
+      border-radius: 8px;
+      background: var(--accent);
+      color: #fff;
+      font: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+
+    .btn:hover { background: var(--accent-dark); }
+
+    .btn:disabled {
+      opacity: 0.55;
+      cursor: not-allowed;
+    }
+
+    .btn.small {
+      padding: 5px 9px;
+      font-size: 11px;
+      border-radius: 6px;
+    }
+
+    .btn.ghost {
+      background: #fff;
+      color: var(--text);
+      border-color: var(--border);
+    }
+
+    .btn.ghost:hover { background: var(--bg); }
+
+    .btn.linkish {
+      background: #fff;
+      color: var(--accent-dark);
+      border-color: var(--border);
+    }
+
+    .btn.linkish:hover { background: var(--accent-soft); }
+
+    .layers-row {
+      padding: 8px 14px;
+      border-bottom: 1px solid var(--border);
+      background: #f8fafc;
+    }
+
+    .layer-switch {
+      display: flex;
+      gap: 2px;
+      padding: 3px;
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      background: #e8eef5;
+    }
+
+    .layer-option {
+      position: relative;
+      flex: 1 1 0;
+      min-width: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 5px 6px;
+      border-radius: 6px;
+      color: var(--muted);
+      font-size: 11px;
+      font-weight: 600;
+      line-height: 1.2;
+      text-align: center;
+      cursor: pointer;
+      user-select: none;
+      white-space: nowrap;
+    }
+
+    .layer-option input {
+      position: absolute;
+      opacity: 0;
+      width: 1px;
+      height: 1px;
+      margin: 0;
+      pointer-events: none;
+    }
+
+    .layer-option:hover { color: var(--text); }
+
+    .layer-option.active {
+      background: #fff;
+      color: var(--accent-dark);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+    }
+
+    .layer-option:focus-within {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+    }
+
+    #map.heat-hidden .leaflet-heatmap-layer { display: none; }
+
+    /* ---------- Résultats ---------- */
+    .results-head {
+      position: sticky;
+      top: 0;
+      z-index: 3;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 9px 14px 8px;
+      background: rgba(255, 255, 255, 0.95);
+      backdrop-filter: blur(6px);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .results-count {
+      font-size: 12.5px;
+      color: var(--text);
+      line-height: 1.35;
+    }
+
+    .results-count strong { font-size: 14px; }
+
+    .muted { color: var(--muted); font-weight: 400; }
+
+    .photo-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      padding: 11px 14px 12px;
+    }
+
+    .photo-card {
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      overflow: hidden;
+      background: #fff;
+      cursor: pointer;
+      transition: box-shadow 0.15s ease, transform 0.15s ease;
+    }
+
+    .photo-card:hover,
+    .photo-card:focus-visible {
+      box-shadow: 0 5px 16px rgba(15, 23, 42, 0.16);
+      transform: translateY(-1px);
+      outline: none;
+    }
+
+    .thumb-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #e2e8f0;
+      overflow: hidden;
+    }
+
+    .thumb-wrap img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .locate-btn {
+      position: absolute;
+      right: 6px;
+      bottom: 6px;
+      width: 26px;
+      height: 26px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.72);
+      color: #fff;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .locate-btn:hover { background: var(--accent-dark); }
+
+    .card-body { padding: 7px 8px 8px; }
+
+    .card-title {
+      font-size: 12.5px;
+      font-weight: 600;
+      line-height: 1.25;
+      min-height: 31px;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+      word-break: break-word;
+    }
+
+    .card-meta {
+      margin-top: 3px;
+      font-size: 11.5px;
+    }
+
+    .card-sub {
+      margin-top: 2px;
+      font-size: 10.5px;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .link-btn {
+      padding: 0;
+      border: none;
+      background: none;
+      color: var(--accent-dark);
+      font: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .link-btn:hover { text-decoration: underline; }
+
+    .load-more {
+      width: calc(100% - 28px);
+      margin: 0 14px 18px;
+    }
+
+    .empty {
+      padding: 28px 22px 36px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12.5px;
+      line-height: 1.5;
+    }
+
+    /* ---------- Lightbox ---------- */
+    .lightbox {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .lightbox-backdrop {
+      position: absolute;
+      inset: 0;
+      background: rgba(2, 6, 23, 0.82);
+    }
+
+    .lightbox-content {
+      position: relative;
+      z-index: 1;
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(250px, 1fr);
+      width: min(1000px, 100%);
+      max-height: calc(100vh - 32px);
+      border-radius: 14px;
+      overflow: hidden;
+      background: #fff;
+      box-shadow: 0 24px 70px rgba(0, 0, 0, 0.5);
+    }
+
+    .lb-image-wrap {
+      position: relative;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      min-height: 320px;
+      max-height: calc(100vh - 32px);
+      background: #0f172a;
+      overflow: hidden;
+    }
+
+    .lb-image-wrap img {
+      display: block;
+      max-width: 100%;
+      max-height: calc(100vh - 32px);
+      object-fit: contain;
+    }
+
+    .lb-info {
+      padding: 20px 20px 18px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .lb-info h2 {
+      margin: 0;
+      padding-right: 26px;
+      font-size: 19px;
+      line-height: 1.25;
+      word-break: break-word;
+    }
+
+    .lb-meta {
+      display: grid;
+      gap: 5px;
+      font-size: 12.5px;
+      color: var(--muted);
+      line-height: 1.4;
+    }
+
+    .lb-meta strong { color: var(--text); font-weight: 600; }
+
+    .lb-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      margin-top: 2px;
+    }
+
+    .lb-counter {
+      margin-top: auto;
+      padding-top: 8px;
+      font-size: 11.5px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .lb-close {
+      position: absolute;
+      top: 9px;
+      right: 9px;
+      z-index: 4;
+      width: 30px;
+      height: 30px;
+      border: none;
+      border-radius: 50%;
+      background: rgba(15, 23, 42, 0.7);
+      color: #fff;
+      font-size: 18px;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .lb-close:hover { background: #0f172a; }
+
+    .lb-nav {
+      position: absolute;
+      top: 50%;
+      z-index: 4;
+      width: 36px;
+      height: 36px;
+      transform: translateY(-50%);
+      border: none;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.92);
+      color: #0f172a;
+      font-size: 22px;
+      line-height: 1;
+      cursor: pointer;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+    }
+
+    .lb-prev { left: 9px; }
+    .lb-next { right: 9px; }
+    .lb-nav:hover { background: #fff; }
+
+    /* ---------- Loader ---------- */
+    .loader {
+      position: fixed;
+      inset: 0;
+      z-index: 5000;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: #0d2f46;
+      color: #e2e8f0;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    .loader.is-done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .loader-box {
+      width: min(430px, 100%);
+      padding: 28px 25px 24px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      border-radius: 12px;
+      background: #12384f;
+      text-align: center;
+    }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      margin: 0 auto 16px;
+      border: 3px solid rgba(255, 255, 255, 0.18);
+      border-top-color: #38bdf8;
+      border-radius: 50%;
+      animation: spin 0.9s linear infinite;
+    }
+
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .loader-box h2 {
+      margin: 0 0 6px;
+      font-size: 18px;
+      letter-spacing: -0.01em;
+    }
+
+    .loader-detail {
+      min-height: 19px;
+      margin-bottom: 14px;
+      font-size: 12.5px;
+      color: rgba(226, 232, 240, 0.82);
+    }
+
+    .loader-bar-track {
+      height: 6px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.14);
+      overflow: hidden;
+    }
+
+    .loader-bar {
+      width: 0%;
+      height: 100%;
+      border-radius: inherit;
+      background: #38bdf8;
+      transition: width 0.18s ease;
+    }
+
+    .loader-bar.indeterminate {
+      width: 100% !important;
+      opacity: 0.5;
+      animation: pulse 1.2s ease-in-out infinite;
+    }
+
+    @keyframes pulse {
+      0%, 100% { opacity: 0.28; }
+      50% { opacity: 0.62; }
+    }
+
+    .loader-note {
+      margin-top: 12px;
+      font-size: 10.5px;
+      color: rgba(226, 232, 240, 0.5);
+    }
+
+    .loader.error .spinner {
+      border-color: rgba(248, 113, 113, 0.35);
+      border-top-color: #f87171;
+      animation: none;
+    }
+
+    .loader.error .loader-bar { background: #f87171; }
+
+    #retryBtn {
+      margin-top: 14px;
+    }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: 20px;
+      z-index: 4500;
+      max-width: min(90vw, 460px);
+      padding: 9px 15px;
+      border-radius: 999px;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 12.5px;
+      line-height: 1.35;
+      text-align: center;
+      box-shadow: 0 8px 25px rgba(0, 0, 0, 0.3);
+      opacity: 0;
+      visibility: hidden;
+      transform: translate(-50%, 8px);
+      transition: opacity 0.2s ease, transform 0.2s ease, visibility 0.2s;
+      pointer-events: none;
+    }
+
+    .toast.show {
+      opacity: 1;
+      visibility: visible;
+      transform: translate(-50%, 0);
+    }
+
+    /* ---------- Responsive ---------- */
+    @media (max-width: 760px) {
+      #app { display: block; }
+
+      #map-wrap {
+        width: 100%;
+        height: 100%;
+      }
+
+      #sidebar {
+        position: fixed;
+        top: 0;
+        right: 0;
+        bottom: 0;
+        width: min(100vw, 420px);
+        height: auto;
+        z-index: 1200;
+      }
+
+      #sidebarToggle { z-index: 1100; }
+
+      .sidebar-resizer { display: none; }
+
+      .photo-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+      .lightbox { padding: 8px; }
+
+      .lightbox-content {
+        grid-template-columns: 1fr;
+        max-height: calc(100vh - 16px);
+        overflow-y: auto;
+      }
+
+      .lb-image-wrap {
+        min-height: 210px;
+        max-height: 52vh;
+      }
+
+      .lb-image-wrap img { max-height: 52vh; }
+
+      .lb-prev, .lb-next { top: 26vh; }
+
+      .lb-info { padding: 15px 15px 16px; }
     }
   </style>
 </head>
 
 <body>
-  <div id="map"></div>
+  <div id="app">
+    <main id="map-wrap">
+      <div id="map" class="heat-hidden"></div>
+      <button id="sidebarToggle" type="button" title="Afficher / masquer le panneau" aria-label="Afficher ou masquer le panneau">‹ Photos</button>
+      <div id="coordHud">Zone — · Zoom —</div>
+    </main>
 
-  <script src="https://unpkg.com/leaflet/dist/leaflet.js"></script>
-  <script src="https://unpkg.com/leaflet.heat/dist/leaflet-heat.js"></script>
-  <script src="https://unpkg.com/leaflet.markercluster/dist/leaflet.markercluster.js"></script>*
-  <script src="https://unpkg.com/jszip@3.2.0/dist/jszip.min.js"></script>
+    <aside id="sidebar">
+      <div id="sidebarResizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="Redimensionner le panneau" aria-valuemin="360" aria-valuemax="1000" aria-valuenow="560" tabindex="0" title="Glisser pour redimensionner · double-clic pour réinitialiser"></div>
+      <header class="sidebar-head">
+        <div>
+          <div class="brand-row">
+            <h1>Kube Photos</h1>
+            <span class="badge-soft">2010–2022</span>
+          </div>
+          <div id="statsLine" class="stats">Chargement de l'archive…</div>
+        </div>
+        <div class="head-actions">
+          <button id="randomBtn" class="icon-btn" type="button" title="Photo au hasard" aria-label="Photo au hasard">🎲</button>
+          <button id="exportBtn" class="icon-btn" type="button" title="Exporter les résultats filtrés (JSON)" aria-label="Exporter les résultats filtrés">⬇</button>
+          <button id="sidebarClose" class="icon-btn" type="button" title="Masquer le panneau" aria-label="Masquer le panneau">›</button>
+        </div>
+      </header>
+
+      <div class="sidebar-scroll" id="sidebarScroll">
+        <section class="filter-panel">
+          <div class="filter-grid">
+            <label class="player-filter">Joueur
+              <div class="combo" id="userCombo">
+                <input id="userFilterInput" type="text" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="userFilterList" aria-label="Rechercher un joueur" placeholder="Tous les joueurs" autocomplete="off" spellcheck="false">
+                <span class="combo-chevron" aria-hidden="true">▾</span>
+                <div class="combo-menu hidden" id="userFilterMenu">
+                  <div class="combo-options" id="userFilterList" role="listbox" aria-label="Joueurs"></div>
+                  <div class="combo-empty hidden" id="userFilterEmpty">Aucun joueur trouvé</div>
+                </div>
+              </div>
+            </label>
+            <label>Position
+              <select id="posFilter">
+                <option value="map">Sur la carte</option>
+                <option value="out">Hors carte</option>
+                <option value="noc">Sans coordonnées</option>
+                <option value="all" selected>Toutes les photos</option>
+              </select>
+            </label>
+            <label>Année de
+              <select id="yearFrom"></select>
+            </label>
+            <label>Année à
+              <select id="yearTo"></select>
+            </label>
+            <label>Tri
+              <select id="sortSelect">
+                <option value="date-asc">Date (ancien → récent)</option>
+                <option value="date-desc">Date (récent → ancien)</option>
+                <option value="user">Joueur (A → Z)</option>
+                <option value="name">Nom (A → Z)</option>
+                <option value="zone">Zone (x, y)</option>
+                <option value="id-desc">ID (décroissant)</option>
+              </select>
+            </label>
+            <label>Vue
+              <span class="checkline">
+                <input id="viewOnly" type="checkbox"> Vue actuelle
+              </span>
+            </label>
+          </div>
+          <div class="filter-footer">
+            <div id="activeFilters" class="chips"></div>
+            <button id="resetFilters" class="btn ghost small" type="button">Réinitialiser</button>
+          </div>
+        </section>
+
+        <section class="layers-row">
+          <div class="layer-switch" id="layerSwitch" role="radiogroup" aria-label="Affichage sur la carte">
+            <label class="layer-option">
+              <input type="radio" name="layerMode" value="heat">
+              <span>Carte de chaleur</span>
+            </label>
+            <label class="layer-option active">
+              <input type="radio" name="layerMode" value="clusters" checked>
+              <span>Photos / groupes</span>
+            </label>
+            <label class="layer-option">
+              <input type="radio" name="layerMode" value="none">
+              <span>Aucun</span>
+            </label>
+          </div>
+        </section>
+
+        <div class="results-head">
+          <div id="resultsCount" class="results-count">…</div>
+          <button id="userZipBtn" class="btn ghost small hidden" type="button">ZIP du joueur</button>
+        </div>
+
+        <div id="photoGrid" class="photo-grid"></div>
+        <div id="emptyState" class="empty hidden">
+          Aucune photo ne correspond aux filtres.<br>
+          Essayez d'élargir les filtres ou la période.
+        </div>
+        <button id="loadMore" class="btn ghost load-more hidden" type="button">Charger plus</button>
+      </div>
+    </aside>
+  </div>
+
+  <div id="lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="Photo agrandie">
+    <div class="lightbox-backdrop" data-lb-close></div>
+    <div class="lightbox-content">
+      <button id="lbClose" class="lb-close" type="button" aria-label="Fermer">×</button>
+      <button id="lbPrev" class="lb-nav lb-prev" type="button" aria-label="Photo précédente">‹</button>
+      <div id="lbImageWrap" class="lb-image-wrap">
+        <img id="lbImage" alt="">
+      </div>
+      <button id="lbNext" class="lb-nav lb-next" type="button" aria-label="Photo suivante">›</button>
+      <div class="lb-info">
+        <h2 id="lbTitle"></h2>
+        <div id="lbMeta" class="lb-meta"></div>
+        <div class="lb-actions">
+          <button id="lbLocate" class="btn small" type="button">Voir sur la carte</button>
+          <button id="lbUser" class="btn small linkish" type="button">Photos du joueur</button>
+          <button id="lbPlayerZip" class="btn small linkish" type="button">ZIP du joueur</button>
+          <button id="lbZone" class="btn small linkish" type="button">Photos de la zone</button>
+          <button id="lbZip" class="btn small linkish" type="button">ZIP de la zone</button>
+          <a id="lbOriginal" class="btn small ghost" href="#" target="_blank" rel="noopener">Image originale</a>
+        </div>
+        <div id="lbCounter" class="lb-counter"></div>
+      </div>
+    </div>
+  </div>
+
+  <div id="loader" class="loader">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <h2 id="loaderTitle">Chargement de l'archive Kube…</h2>
+      <div id="loaderDetail" class="loader-detail">Connexion au serveur…</div>
+      <div class="loader-bar-track">
+        <div id="loaderBar" class="loader-bar"></div>
+      </div>
+      <button id="retryBtn" class="btn hidden" type="button">Réessayer</button>
+      <div class="loader-note">photos.json depuis kube-photos-archive · carte locale</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
+  <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="tiles_manifest.js"></script>
   <script>
-    const root = "https://thetoto.github.io/kube-photos-archive";
+    (function () {
+      'use strict';
 
-    const tileSize = 256;
+      const ARCHIVE_ROOT = 'https://thetoto.github.io/kube-photos-archive';
+      const PHOTOS_URL = `${ARCHIVE_ROOT}/photos.json`;
+      const PHOTO_URL = (id) => `${ARCHIVE_ROOT}/photos/${id}.webp`;
 
-    const map = L.map('map', {
-      center: [0, 0],
-      zoom: 5,
-      crs: L.CRS.Simple,
-      minZoom: -30,
-      maxZoom: 7,
-      zoomSnap: 0.1,
-      zoomDelta: 0.1
-    });
+      // Carte complète générée depuis les chunks de la DB Kube (312 114 chunks).
+      // Zones : x de -9528 à 18743, y de -11752 à 18535.
+      const WORLD_MIN_X = -9528;
+      const WORLD_MAX_X = 18743;
+      const WORLD_MIN_Y = -11752;
+      const WORLD_MAX_Y = 18535;
+      const WORLD_LNG_MIN = WORLD_MIN_X;
+      const WORLD_LNG_MAX = WORLD_MAX_X + 1;
+      const WORLD_LAT_MIN = -(WORLD_MAX_Y + 1);
+      const WORLD_LAT_MAX = -WORLD_MIN_Y;
+      const CRS_ZOOM_OFFSET = 6;
+      const BASE_MAX_NATIVE_ZOOM = 7;
+      const MAP_MIN_ZOOM = 0;
+      const MAP_MAX_ZOOM = 16;
+      const PAGE_SIZE = 48;
 
-    L.tileLayer('output_images/zoom_level_{z}/chunk_{x}_{y}.png', {
-      tileSize: tileSize,
-      minNativeZoom: 0,
-      maxNativeZoom: 5,
-    }).addTo(map);
+      const $ = (id) => document.getElementById(id);
+      const nf = new Intl.NumberFormat('fr-FR');
+      const collator = new Intl.Collator('fr', { sensitivity: 'base', numeric: true });
 
+      const mapEl = $('map');
+      const gridEl = $('photoGrid');
+      const emptyEl = $('emptyState');
+      const loadMoreBtn = $('loadMore');
+      const resultsCountEl = $('resultsCount');
+      const statsLineEl = $('statsLine');
+      const chipsEl = $('activeFilters');
+      const sidebarEl = $('sidebar');
+      const sidebarResizerEl = $('sidebarResizer');
+      const sidebarScrollEl = $('sidebarScroll');
+      const sidebarToggleBtn = $('sidebarToggle');
+      const toastEl = $('toast');
+      const coordHudEl = $('coordHud');
+      const loaderEl = $('loader');
+      const loaderTitleEl = $('loaderTitle');
+      const loaderDetailEl = $('loaderDetail');
+      const loaderBarEl = $('loaderBar');
+      const retryBtn = $('retryBtn');
 
-    fetch(`${root}/photos.json`)
-      .then(response => response.json())
-      .then(data => {
-        const points = data.map(point => {
-          if (point == null || point.pos == null || point.pos[0] == null || point.pos[1] == null) {
-            return null;
+      // ---------- État ----------
+      let rawCount = 0;
+      let allPhotos = [];
+      let mapCount = 0;
+      let outCount = 0;
+      let hiddenCount = 0;
+      let photoById = new Map();
+      let usersCount = new Map();
+      let yearsSet = new Set();
+
+      let filteredPoints = [];
+      let baseSorted = [];
+      let displayedList = [];
+      let renderedCount = 0;
+
+      let loading = false;
+      let toastTimer = null;
+      let mapRaf = null;
+      let viewTimer = null;
+      let zipRunning = false;
+      let usersList = [];
+      let comboMatches = [];
+      let comboActiveIndex = -1;
+      let userComboOpen = false;
+
+      const filters = {
+        user: '',
+        yearFrom: null,
+        yearTo: null,
+        pos: 'all',
+        zone: null
+      };
+
+      const state = {
+        sort: 'date-asc',
+        viewOnly: false,
+        layerMode: 'clusters',
+        visibleCount: PAGE_SIZE
+      };
+
+      const lightbox = {
+        list: [],
+        index: 0,
+        open: false
+      };
+
+      // ---------- Utilitaires texte / dates ----------
+      function escapeHtml(value) {
+        return String(value == null ? '' : value)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+      const escapeAttr = escapeHtml;
+
+      function normalizeText(value) {
+        return String(value == null ? '' : value)
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '')
+          .toLowerCase();
+      }
+
+      function decodeEntities(text) {
+        return text.replace(/&(#x?[0-9a-f]+|[a-z]+);/gi, (match, code) => {
+          const lower = code.toLowerCase();
+          if (lower === 'amp') return '&';
+          if (lower === 'lt') return '<';
+          if (lower === 'gt') return '>';
+          if (lower === 'quot') return '"';
+          if (lower === 'apos' || lower === 'nbsp') return lower === 'apos' ? "'" : ' ';
+          if (lower.startsWith('#x')) {
+            const cp = parseInt(lower.slice(2), 16);
+            if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+              try { return String.fromCodePoint(cp); } catch (e) { return match; }
+            }
+          } else if (lower.startsWith('#')) {
+            const cp = parseInt(lower.slice(1), 10);
+            if (Number.isFinite(cp) && cp > 0 && cp <= 0x10ffff) {
+              try { return String.fromCodePoint(cp); } catch (e) { return match; }
+            }
           }
-
-          let adjustedPos = [-point.pos[1] - 0.5, point.pos[0] + 0.5];
-          return [...adjustedPos, 0.004];
-        }).filter(p => p != null);
-        const heat = L.heatLayer(points, { radius: 24, minOpacity: 0.4, max: 0.7 }).addTo(map);
-
-        const markers = L.markerClusterGroup();
-        data.forEach(point => {
-          if (point == null || point.pos == null || point.pos[0] == null || point.pos[1] == null) {
-            return null;
-          }
-
-          let adjustedPos = [-point.pos[1] - 0.5, point.pos[0] + 0.5];
-          const marker = L.marker(adjustedPos);
-          let imageSrc = `${root}/photos/${point.id}.webp`;
-          marker.bindPopup(`<div><p>${point.name}</br>${point.userName}</br>${point.date}</br>[${point.pos[0]}][${point.pos[1]}]</br></p><a href="${imageSrc}" target="_blank"><img src="${imageSrc}" alt="KubePhoto" style="width: 200px; height: auto;"></a></div>`);
-          markers.addLayer(marker);
+          return match;
         });
+      }
 
-        let forceCluster = false;
-        let forceHeatMap = false;
-        let hideAll = false;
+      function cleanName(value) {
+        let s = value == null ? '' : String(value);
+        s = s.replace(/<[^>]*>/g, ' ');
+        s = decodeEntities(s).replace(/\s+/g, ' ').trim();
+        return s || 'Sans titre';
+      }
 
-        var updateLayers = () => {
-          if (hideAll) {
-            if (map.hasLayer(markers)) {
-              map.removeLayer(markers);
-            }
-            if (map.hasLayer(heat)) {
-              map.removeLayer(heat);
+      const MONTHS = {
+        janvier: 1, fevrier: 2, mars: 3, avril: 4, mai: 5, juin: 6,
+        juillet: 7, aout: 8, septembre: 9, octobre: 10, novembre: 11, decembre: 12
+      };
+
+      function parseDate(text) {
+        if (!text) return { ts: null, year: null, short: '' };
+        const s = String(text).trim();
+        const m = /^(?:\S+\s+)?(\d{1,2})\s+([A-Za-zÀ-ÿ]+)\s+(\d{4})\s+à\s+(\d{1,2}):(\d{2})/.exec(s);
+        if (m) {
+          const day = Number(m[1]);
+          const month = MONTHS[normalizeText(m[2])];
+          const year = Number(m[3]);
+          const hour = Number(m[4]);
+          const minute = Number(m[5]);
+          if (month && Number.isFinite(day) && Number.isFinite(year)) {
+            const ts = Date.UTC(year, month - 1, day, hour, minute);
+            return {
+              ts,
+              year,
+              short: `${String(day).padStart(2, '0')}/${String(month).padStart(2, '0')}/${year}`
+            };
+          }
+        }
+        const ym = /(\d{4})/.exec(s);
+        const year = ym ? Number(ym[1]) : null;
+        return { ts: null, year, short: year ? String(year) : '' };
+      }
+
+      function formatShortCount(n) {
+        if (n >= 1000) {
+          const v = n / 1000;
+          return `${v >= 10 ? Math.round(v) : v.toFixed(1).replace('.', ',')}k`;
+        }
+        return String(n);
+      }
+
+      function formatMo(bytes) {
+        return `${(bytes / 1048576).toLocaleString('fr-FR', { maximumFractionDigits: 1 })} Mo`;
+      }
+
+      function showToast(message, duration = 2600) {
+        toastEl.textContent = message;
+        toastEl.classList.add('show');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => toastEl.classList.remove('show'), duration);
+      }
+
+      function handleImgError(img) {
+        if (img.dataset.failed === '1') return;
+        const orig = img.dataset.orig;
+        const canFallback = orig && orig !== img.src && (
+          orig.startsWith('data:image/') ||
+          (orig.startsWith('http') && !orig.includes('imgup.motion-twin.com'))
+        );
+        if (img.dataset.triedOrig !== '1' && canFallback) {
+          img.dataset.triedOrig = '1';
+          img.src = orig;
+          return;
+        }
+        img.dataset.failed = '1';
+        img.style.display = 'none';
+        const wrap = img.closest('.thumb-wrap, .lb-image-wrap, .popup-img-wrap, .zone-mini');
+        if (wrap) wrap.classList.add('img-missing');
+      }
+      window.__imgError = handleImgError;
+
+      // ---------- Carte Leaflet ----------
+      // CRS.Simple décalé : au zoom z, 2^(z - 6) pixels par zone.
+      const KubeCRS = L.extend({}, L.CRS.Simple, {
+        scale: function (zoom) {
+          return Math.pow(2, zoom - CRS_ZOOM_OFFSET);
+        },
+        zoom: function (scale) {
+          return Math.log(scale) / Math.LN2 + CRS_ZOOM_OFFSET;
+        }
+      });
+
+      const map = L.map('map', {
+        crs: KubeCRS,
+        minZoom: MAP_MIN_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
+        zoomSnap: 0.25,
+        zoomDelta: 1,
+        wheelPxPerZoomLevel: 100,
+        maxBounds: L.latLngBounds([
+          [WORLD_LAT_MIN - 24, WORLD_LNG_MIN - 24],
+          [WORLD_LAT_MAX + 24, WORLD_LNG_MAX + 24]
+        ]),
+        maxBoundsViscosity: 0.8,
+        zoomControl: true,
+        attributionControl: true
+      });
+
+      map.attributionControl.setPrefix(false);
+      map.attributionControl.addAttribution('Archive Kube — Eternaltwin / world-archive');
+
+      const TRANSPARENT_TILE = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
+      const tileIndex = {};
+      const manifest = window.KUBE_TILE_MANIFEST || {};
+      Object.keys(manifest).forEach((z) => {
+        tileIndex[z] = new Set(manifest[z]);
+      });
+      const BaseTileLayer = L.TileLayer.extend({
+        getTileUrl: function (coords) {
+          const z = this._getZoomForUrl();
+          const set = tileIndex[String(z)];
+          if (!set || !set.has(coords.x + '_' + coords.y)) return TRANSPARENT_TILE;
+          return L.TileLayer.prototype.getTileUrl.call(this, coords);
+        }
+      });
+
+      const WORLD_BOUNDS = L.latLngBounds([
+        [WORLD_LAT_MIN, WORLD_LNG_MIN],
+        [WORLD_LAT_MAX, WORLD_LNG_MAX]
+      ]);
+
+      new BaseTileLayer('output_images/zoom_level_{z}/chunk_{x}_{y}.png', {
+        tileSize: 256,
+        minZoom: MAP_MIN_ZOOM,
+        maxZoom: MAP_MAX_ZOOM,
+        minNativeZoom: MAP_MIN_ZOOM,
+        maxNativeZoom: BASE_MAX_NATIVE_ZOOM,
+        bounds: WORLD_BOUNDS,
+        noWrap: true,
+        keepBuffer: 2
+      }).addTo(map);
+
+      // Détail haute résolution (32 px/zone) généré à la demande depuis la DB
+      // pour toute la carte (zones hors de la carte historique comprises).
+      const DynamicDetailTileLayer = L.TileLayer.extend({
+        getTileUrl: function (coords) {
+          const z = this._getZoomForUrl();
+          return 'api/tile/' + z + '/' + coords.x + '/' + coords.y + '.png';
+        }
+      });
+
+      const dynamicDetailLayer = new DynamicDetailTileLayer('', {
+        tileSize: 256,
+        minZoom: 7.5,
+        maxZoom: MAP_MAX_ZOOM,
+        minNativeZoom: 8,
+        maxNativeZoom: 11,
+        bounds: WORLD_BOUNDS,
+        noWrap: true,
+        keepBuffer: 2,
+        zIndex: 2
+      });
+
+      // Sur GitHub Pages (statique), /api/tile n'existe pas : on garde les
+      // tuiles de base agrandies. En local avec server.py, on ajoute le détail.
+      fetch('api/tile/8/0/0.png', { cache: 'no-store' })
+        .then(function (res) {
+          const type = res.headers.get('content-type') || '';
+          if (res.ok && type.indexOf('image/') === 0) {
+            dynamicDetailLayer.addTo(map);
+          }
+        })
+        .catch(function () {});
+
+      // Détail haute résolution (32 px/zone) conservé pour la carte historique
+      // centrale de 200x200 zones (zones -100..99).
+      L.tileLayer('detail_images/zoom_level_{z}/chunk_{x}_{y}.png', {
+        tileSize: 256,
+        minZoom: 6,
+        maxZoom: MAP_MAX_ZOOM,
+        minNativeZoom: 6,
+        maxNativeZoom: 11,
+        bounds: L.latLngBounds([[-104, -104], [104, 104]]),
+        noWrap: true,
+        keepBuffer: 2,
+        zIndex: 3
+      }).addTo(map);
+
+      function fitWorld(animate) {
+        map.invalidateSize();
+        map.fitBounds(WORLD_BOUNDS, {
+          padding: [18, 18],
+          animate: animate !== false,
+          duration: 0.35
+        });
+      }
+
+      const FitControl = L.Control.extend({
+        options: { position: 'topleft' },
+        onAdd: function () {
+          const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-fit');
+          const link = L.DomUtil.create('a', '', container);
+          link.href = '#';
+          link.title = 'Voir toute la carte';
+          link.setAttribute('aria-label', 'Voir toute la carte');
+          link.textContent = '⤢';
+          L.DomEvent.on(link, 'click', function (e) {
+            L.DomEvent.preventDefault(e);
+            L.DomEvent.stopPropagation(e);
+            fitWorld(true);
+          });
+          return container;
+        }
+      });
+
+      const RandomControl = L.Control.extend({
+        options: { position: 'topleft' },
+        onAdd: function () {
+          const container = L.DomUtil.create('div', 'leaflet-bar leaflet-control leaflet-control-fit');
+          const link = L.DomUtil.create('a', '', container);
+          link.href = '#';
+          link.title = 'Photo au hasard';
+          link.setAttribute('aria-label', 'Photo au hasard');
+          link.textContent = '🎲';
+          L.DomEvent.on(link, 'click', function (e) {
+            L.DomEvent.preventDefault(e);
+            L.DomEvent.stopPropagation(e);
+            openRandomPhoto();
+          });
+          return container;
+        }
+      });
+
+      map.addControl(new FitControl());
+      map.addControl(new RandomControl());
+
+      map.fitBounds(WORLD_BOUNDS, { padding: [18, 18], animate: false });
+
+      // Carte de chaleur
+      const heatLayer = L.heatLayer([], {
+        radius: 22,
+        blur: 17,
+        max: 1.0,
+        maxZoom: MAP_MAX_ZOOM,
+        maxOpacity: 0.8,
+        minOpacity: 0.22,
+        gradient: {
+          0.2: '#22d3ee',
+          0.4: '#4ade80',
+          0.55: '#facc15',
+          0.72: '#fb923c',
+          0.88: '#ef4444',
+          1: '#991b1b'
+        }
+      }).addTo(map);
+
+      const clusterLayer = L.layerGroup().addTo(map);
+      const sharedPopup = L.popup({
+        maxWidth: 290,
+        minWidth: 220,
+        autoPanPadding: [26, 26]
+      });
+
+      function updateHeat() {
+        if (state.layerMode !== 'heat') return;
+        if (!filteredPoints.length) {
+          heatLayer.setLatLngs([]);
+          return;
+        }
+        const counts = new Map();
+        let maxCount = 1;
+        for (let i = 0; i < filteredPoints.length; i++) {
+          const p = filteredPoints[i];
+          if (!p.inMap) continue;
+          const key = p.x + ':' + p.y;
+          const c = (counts.get(key) || 0) + 1;
+          counts.set(key, c);
+          if (c > maxCount) maxCount = c;
+        }
+        const logMax = Math.log1p(maxCount);
+        const points = [];
+        for (const [key, count] of counts) {
+          const sep = key.indexOf(':');
+          const x = Number(key.slice(0, sep));
+          const y = Number(key.slice(sep + 1));
+          const weight = 0.25 + 0.75 * (Math.log1p(count) / logMax);
+          points.push([-y - 0.5, x + 0.5, weight]);
+        }
+        heatLayer.setLatLngs(points);
+      }
+
+      function clusterLevel(count) {
+        if (count >= 1000) return 4;
+        if (count >= 100) return 3;
+        if (count >= 10) return 2;
+        return 1;
+      }
+
+      function clusterSize(count) {
+        if (count >= 1000) return 50;
+        if (count >= 100) return 44;
+        if (count >= 10) return 38;
+        return 32;
+      }
+
+      function updateMapOverlays() {
+        clusterLayer.clearLayers();
+        if (state.layerMode !== 'clusters' || !filteredPoints.length) return;
+
+        const zoom = map.getZoom();
+        const size = map.getSize();
+        const center = map.getCenter();
+        const scale = Math.pow(2, zoom - CRS_ZOOM_OFFSET);
+        const pad = 90;
+        const halfW = size.x / 2 + pad;
+        const halfH = size.y / 2 + pad;
+
+        const minLng = center.lng - halfW / scale;
+        const maxLng = center.lng + halfW / scale;
+        const minLat = center.lat - halfH / scale;
+        const maxLat = center.lat + halfH / scale;
+
+        // Groupement glouton par distance en pixels : les pastilles restent
+        // espacées et ne se chevauchent presque pas.
+        const RADIUS = 52;
+        const RADIUS2 = RADIUS * RADIUS;
+        const cellMap = new Map();
+        const clusters = [];
+
+        for (let i = 0; i < filteredPoints.length; i++) {
+          const p = filteredPoints[i];
+          if (!p.inMap) continue;
+          if (p.lng < minLng || p.lng > maxLng || p.lat < minLat || p.lat > maxLat) continue;
+
+          const sx = size.x / 2 + (p.lng - center.lng) * scale;
+          const sy = size.y / 2 - (p.lat - center.lat) * scale;
+          const gx = Math.floor(sx / RADIUS);
+          const gy = Math.floor(sy / RADIUS);
+
+          let bucket = null;
+          for (let ox = -1; ox <= 1 && !bucket; ox++) {
+            for (let oy = -1; oy <= 1 && !bucket; oy++) {
+              const list = cellMap.get((gx + ox) + ':' + (gy + oy));
+              if (!list) continue;
+              for (let k = 0; k < list.length; k++) {
+                const candidate = list[k];
+                const dx = sx - candidate.ax;
+                const dy = sy - candidate.ay;
+                if (dx * dx + dy * dy <= RADIUS2) {
+                  bucket = candidate;
+                  break;
+                }
+              }
             }
           }
-          else if (forceCluster) {
-            if (map.hasLayer(heat)) {
-              map.removeLayer(heat);
+
+          if (!bucket) {
+            bucket = {
+              count: 0,
+              lngSum: 0,
+              latSum: 0,
+              firstPhoto: p,
+              sameCell: true,
+              cellX: p.x,
+              cellY: p.y,
+              ax: sx,
+              ay: sy
+            };
+            clusters.push(bucket);
+            const key = gx + ':' + gy;
+            let list = cellMap.get(key);
+            if (!list) {
+              list = [];
+              cellMap.set(key, list);
             }
-            if (!map.hasLayer(markers)) {
-              map.addLayer(markers);
-            }
+            list.push(bucket);
           }
-          else if (forceHeatMap) {
-            if (map.hasLayer(markers)) {
-              map.removeLayer(markers);
-            }
-            if (!map.hasLayer(heat)) {
-              map.addLayer(heat);
-            }
-          } else if (map.getZoom() >= 6.5) {
-            if (map.hasLayer(heat)) {
-              map.removeLayer(heat);
-            }
-            if (!map.hasLayer(markers)) {
-              map.addLayer(markers);
-            }
-          } else {
-            if (map.hasLayer(markers)) {
-              map.removeLayer(markers);
-            }
-            if (!map.hasLayer(heat)) {
-              map.addLayer(heat);
-            }
+          bucket.count++;
+          bucket.lngSum += p.lng;
+          bucket.latSum += p.lat;
+          if (bucket.sameCell && (bucket.cellX !== p.x || bucket.cellY !== p.y)) {
+            bucket.sameCell = false;
           }
         }
 
-        map.on('zoomend', function () {
-          console.log(map.getZoom());
-          updateLayers();
-        });
+        const iconScale = zoom < 0.75 ? 0.7 : (zoom < 1.25 ? 0.85 : 1);
+        const markers = [];
+        for (const bucket of clusters) {
+          // Le marqueur est posé sur le point d'ancrage (première photo du
+          // groupe) : les groupes sont ainsi espacés d'au moins RADIUS pixels.
+          const lat = bucket.firstPhoto.lat;
+          const lng = bucket.firstPhoto.lng;
 
-        var forceHeatMapButton = L.Control.extend({
-          options: {
-            position: 'topright'
-          },
-          onAdd: function (map) {
-            var container = L.DomUtil.create('div', 'leaflet-control-custom');
-            container.innerHTML = 'Show Heatmap';
-
-            container.onclick = function () {
-              if (forceHeatMap) {
-                forceHeatMap = false;
+          if (bucket.count === 1) {
+            const p = bucket.firstPhoto;
+            const dotSize = Math.round(14 * iconScale);
+            const icon = L.divIcon({
+              className: 'kube-marker',
+              html: '<div class="photo-pin"></div>',
+              iconSize: [dotSize, dotSize],
+              iconAnchor: [dotSize / 2, dotSize / 2]
+            });
+            const marker = L.marker([lat, lng], { icon, keyboard: false });
+            marker.on('click', function () {
+              openPhotoPopup(p, [lat, lng]);
+            });
+            markers.push(marker);
+          } else {
+            const sz = Math.round(clusterSize(bucket.count) * iconScale);
+            const level = clusterLevel(bucket.count);
+            const fontSize = Math.max(9, Math.round((bucket.count >= 1000 ? 11 : 12) * Math.max(0.85, iconScale)));
+            const icon = L.divIcon({
+              className: 'kube-marker',
+              html: `<div class="cluster-pin level-${level}" style="width:${sz}px;height:${sz}px;font-size:${fontSize}px">${formatShortCount(bucket.count)}</div>`,
+              iconSize: [sz, sz],
+              iconAnchor: [sz / 2, sz / 2]
+            });
+            const marker = L.marker([lat, lng], { icon, keyboard: false });
+            marker.on('click', function () {
+              if (bucket.sameCell) {
+                openZonePopup(bucket.cellX, bucket.cellY);
+              } else if (zoom >= Math.min(MAP_MAX_ZOOM - 0.25, 11.75)) {
+                openPhotoPopup(bucket.firstPhoto, [lat, lng]);
               } else {
-                forceHeatMap = true;
-                forceCluster = false;
-                hideAll = false;
+                map.setView([lat, lng], Math.min(MAP_MAX_ZOOM, zoom + 2), { animate: true });
               }
-
-              updateLayers();
-            }
-
-            return container;
+            });
+            markers.push(marker);
           }
-        });
+        }
 
-        var forceClusterButton = L.Control.extend({
-          options: {
-            position: 'topright'
-          },
-          onAdd: function (map) {
-            var container = L.DomUtil.create('div', 'leaflet-control-custom');
-            container.innerHTML = 'Show Cluster';
+        const group = L.featureGroup(markers);
+        clusterLayer.addLayer(group);
+      }
 
-            container.onclick = function () {
-              if (forceCluster) {
-                forceCluster = false;
-              } else {
-                forceCluster = true;
-                forceHeatMap = false;
-                hideAll = false;
+      function updateCoordinateHud(latlng) {
+        let text = 'Zone — · Zoom ' + map.getZoom().toFixed(2);
+        if (latlng) {
+          const zx = Math.floor(latlng.lng);
+          const zy = Math.floor(-latlng.lat);
+          if (zx >= WORLD_MIN_X && zx <= WORLD_MAX_X && zy >= WORLD_MIN_Y && zy <= WORLD_MAX_Y) {
+            text = `Zone (${zx}, ${zy}) · Zoom ${map.getZoom().toFixed(2)}`;
+          } else {
+            text = `Hors carte · Zoom ${map.getZoom().toFixed(2)}`;
+          }
+        }
+        coordHudEl.textContent = text;
+      }
+
+      map.on('mousemove', (e) => updateCoordinateHud(e.latlng));
+      map.on('zoomend', () => updateCoordinateHud(null));
+
+      // ---------- Popups ----------
+      function popupImageHtml(p) {
+        return `<div class="popup-img-wrap"><img loading="lazy" src="${escapeAttr(PHOTO_URL(p.id))}" data-orig="${escapeAttr(p.fallbackUrl || '')}" onerror="__imgError(this)" alt="Photo ${p.id}"></div>`;
+      }
+
+      function buildPhotoPopupHtml(p) {
+        return `<div class="map-popup">
+          ${popupImageHtml(p)}
+          <div class="popup-title">${escapeHtml(p.name)}</div>
+          <div class="popup-meta">${escapeHtml(p.dateText || '')}<br>Zone (${p.x}, ${p.y}) · ID ${p.id}</div>
+          <div class="popup-user">Par <button type="button" class="link-btn" data-photo-action="user" data-user="${escapeAttr(p.user)}">${escapeHtml(p.user)}</button></div>
+          <div class="popup-actions">
+            <button type="button" class="btn small" data-photo-action="lightbox" data-id="${p.id}">Agrandir</button>
+            <button type="button" class="btn small ghost" data-photo-action="zone" data-x="${p.x}" data-y="${p.y}">Zone</button>
+            <button type="button" class="btn small ghost" data-photo-action="zip" data-x="${p.x}" data-y="${p.y}">ZIP</button>
+          </div>
+        </div>`;
+      }
+
+      function openPhotoPopup(p, latlng) {
+        if (!p.inMap) return;
+        sharedPopup
+          .setLatLng(latlng || [p.lat, p.lng])
+          .setContent(buildPhotoPopupHtml(p))
+          .openOn(map);
+      }
+
+      function openZonePopup(x, y) {
+        let photos = [];
+        for (let i = 0; i < filteredPoints.length; i++) {
+          const p = filteredPoints[i];
+          if (p.x === x && p.y === y) photos.push(p);
+          if (photos.length >= 2000) break;
+        }
+        if (!photos.length) {
+          const all = allPhotos.filter((p) => p.x === x && p.y === y);
+          photos = all;
+        }
+        if (!photos.length) {
+          showToast('Aucune photo dans cette zone avec les filtres actuels.');
+          return;
+        }
+        const sorted = sortPhotos(photos);
+        const preview = sorted.slice(0, 6);
+        const count = sorted.length;
+        const mini = preview.map((p) => {
+          const src = PHOTO_URL(p.id);
+          return `<button type="button" data-photo-action="lightbox" data-id="${p.id}" title="${escapeAttr(p.name)}" class="zone-mini"><img loading="lazy" src="${escapeAttr(src)}" data-orig="${escapeAttr(p.fallbackUrl || '')}" onerror="__imgError(this)" alt=""></button>`;
+        }).join('');
+        const content = `<div class="map-popup">
+          <div class="popup-title">Zone (${x}, ${y})</div>
+          <div class="popup-meta">${nf.format(count)} photo${count > 1 ? 's' : ''} dans les filtres actuels</div>
+          <div class="zone-mini-grid">${mini}</div>
+          <div class="popup-actions">
+            <button type="button" class="btn small" data-photo-action="zone" data-x="${x}" data-y="${y}">Voir les ${nf.format(count)} photos</button>
+          </div>
+        </div>`;
+        sharedPopup
+          .setLatLng([-y - 0.5, x + 0.5])
+          .setContent(content)
+          .openOn(map);
+      }
+
+      // ---------- Filtres et tri ----------
+      function comparePhotos(sortMode) {
+        return function (a, b) {
+          switch (sortMode) {
+            case 'date-asc': {
+              if (a.ts == null && b.ts == null) return a.id - b.id;
+              if (a.ts == null) return 1;
+              if (b.ts == null) return -1;
+              return a.ts - b.ts || a.id - b.id;
+            }
+            case 'user':
+              return collator.compare(a.user, b.user) || (b.ts || 0) - (a.ts || 0);
+            case 'name':
+              return collator.compare(a.name, b.name) || (b.ts || 0) - (a.ts || 0);
+            case 'zone': {
+              const aHas = a.hasPosition;
+              const bHas = b.hasPosition;
+              if (aHas !== bHas) return aHas ? -1 : 1;
+              if (aHas) {
+                const d = (a.y - b.y) || (a.x - b.x);
+                if (d) return d;
               }
-
-              updateLayers();
+              return (b.ts || 0) - (a.ts || 0);
             }
+            case 'id-desc':
+              return b.id - a.id;
+            case 'date-desc':
+            default: {
+              if (a.ts == null && b.ts == null) return b.id - a.id;
+              if (a.ts == null) return 1;
+              if (b.ts == null) return -1;
+              return b.ts - a.ts || b.id - a.id;
+            }
+          }
+        };
+      }
 
-            return container;
+      function sortPhotos(list) {
+        return list.slice().sort(comparePhotos(state.sort));
+      }
+
+      function matchesFilters(p) {
+        if (filters.pos === 'map' && !p.inMap) return false;
+        if (filters.pos === 'out' && (!p.hasPosition || p.inMap)) return false;
+        if (filters.pos === 'noc' && p.hasPosition) return false;
+        if (filters.user && p.user !== filters.user) return false;
+        if (filters.zone && (!p.hasPosition || p.x !== filters.zone.x || p.y !== filters.zone.y)) return false;
+        if (filters.yearFrom != null && (p.year == null || p.year < filters.yearFrom)) return false;
+        if (filters.yearTo != null && (p.year == null || p.year > filters.yearTo)) return false;
+        return true;
+      }
+
+      function currentViewBounds() {
+        const b = map.getBounds();
+        return {
+          west: b.getWest(),
+          east: b.getEast(),
+          south: b.getSouth(),
+          north: b.getNorth()
+        };
+      }
+
+      function photoInBounds(p, vb) {
+        return p.inMap &&
+          p.lng >= vb.west && p.lng <= vb.east &&
+          p.lat >= vb.south && p.lat <= vb.north;
+      }
+
+      function rebuildDisplayed(resetPage) {
+        if (state.viewOnly) {
+          const vb = currentViewBounds();
+          displayedList = baseSorted.filter((p) => photoInBounds(p, vb));
+        } else {
+          displayedList = baseSorted;
+        }
+        if (resetPage !== false) {
+          state.visibleCount = PAGE_SIZE;
+        }
+        renderGrid(true);
+        updateStats();
+      }
+
+      function applyFilters() {
+        filteredPoints = allPhotos.filter(matchesFilters);
+        baseSorted = sortPhotos(filteredPoints);
+        renderChips();
+        rebuildDisplayed(true);
+        updateHeat();
+        updateMapOverlays();
+      }
+
+      function resortAndRender() {
+        baseSorted = sortPhotos(filteredPoints);
+        rebuildDisplayed(true);
+      }
+
+      function syncFilterInputs() {
+        updateUserInputDisplay();
+        $('yearFrom').value = filters.yearFrom == null ? '' : String(filters.yearFrom);
+        $('yearTo').value = filters.yearTo == null ? '' : String(filters.yearTo);
+        $('posFilter').value = filters.pos;
+        $('viewOnly').checked = state.viewOnly;
+        $('sortSelect').value = state.sort;
+      }
+
+      function renderChips() {
+        chipsEl.innerHTML = '';
+        const entries = [];
+        if (filters.user) entries.push({ key: 'user', label: `Joueur : ${filters.user}` });
+        if (filters.yearFrom != null || filters.yearTo != null) {
+          const from = filters.yearFrom != null ? filters.yearFrom : '…';
+          const to = filters.yearTo != null ? filters.yearTo : '…';
+          entries.push({ key: 'year', label: `Année : ${from} → ${to}` });
+        }
+        if (filters.zone) entries.push({ key: 'zone', label: `Zone (${filters.zone.x}, ${filters.zone.y})` });
+        if (filters.pos !== 'all') {
+          const posLabels = {
+            map: 'Sur la carte',
+            out: 'Hors carte',
+            noc: 'Sans coordonnées'
+          };
+          entries.push({ key: 'pos', label: posLabels[filters.pos] || 'Position' });
+        }
+        for (const entry of entries) {
+          const chip = document.createElement('button');
+          chip.type = 'button';
+          chip.className = 'chip';
+          chip.dataset.chip = entry.key;
+          chip.textContent = entry.label + ' ×';
+          chip.title = 'Retirer ce filtre';
+          chipsEl.appendChild(chip);
+        }
+        $('resetFilters').classList.toggle('hidden', entries.length === 0);
+        const userZipBtn = $('userZipBtn');
+        userZipBtn.classList.toggle('hidden', !filters.user);
+        if (filters.user) {
+          userZipBtn.title = `Télécharger toutes les photos de ${filters.user} en ZIP`;
+        }
+      }
+
+      function updateStats() {
+        const shown = displayedList.length;
+        const filtered = filteredPoints.length;
+        let countHtml = `<strong>${nf.format(shown)}</strong> photo${shown > 1 ? 's' : ''}`;
+        if (state.viewOnly) countHtml += ' <span class="muted">dans la vue</span>';
+        if (shown !== filtered) countHtml += ` <span class="muted">(${nf.format(filtered)} filtrée${filtered > 1 ? 's' : ''})</span>`;
+        if (filters.user) countHtml += ` <span class="muted">· ${escapeHtml(filters.user)}</span>`;
+        resultsCountEl.innerHTML = countHtml;
+
+        statsLineEl.textContent = `${nf.format(rawCount)} entrées · ${nf.format(mapCount + outCount)} avec position · ${nf.format(hiddenCount)} sans coordonnées`;
+      }
+
+      function updateLoadMore() {
+        const remaining = displayedList.length - state.visibleCount;
+        if (remaining > 0) {
+          loadMoreBtn.classList.remove('hidden');
+          loadMoreBtn.textContent = `Charger plus (${nf.format(remaining)} restante${remaining > 1 ? 's' : ''})`;
+        } else {
+          loadMoreBtn.classList.add('hidden');
+        }
+      }
+
+      function photoCardHtml(p) {
+        const src = PHOTO_URL(p.id);
+        const datePart = p.dateShort || p.year || '';
+        const posPart = !p.hasPosition
+          ? 'sans coordonnées'
+          : (p.inMap ? `${p.x}, ${p.y}` : 'hors carte');
+        const sub = datePart ? `${datePart} · ${posPart}` : posPart;
+        return `<article class="photo-card" data-id="${p.id}" tabindex="0">
+          <div class="thumb-wrap">
+            <img loading="lazy" decoding="async" src="${escapeAttr(src)}" data-orig="${escapeAttr(p.fallbackUrl || '')}" onerror="__imgError(this)" alt="">
+            ${p.inMap ? '<button type="button" class="locate-btn" data-action="locate" title="Voir sur la carte" aria-label="Voir sur la carte">◎</button>' : ''}
+          </div>
+          <div class="card-body">
+            <div class="card-title" title="${escapeAttr(p.name)}">${escapeHtml(p.name)}</div>
+            <div class="card-meta"><button type="button" class="link-btn" data-action="user">${escapeHtml(p.user)}</button></div>
+            <div class="card-sub">${escapeHtml(sub)}</div>
+          </div>
+        </article>`;
+      }
+
+      function renderGrid(reset) {
+        if (reset) {
+          gridEl.innerHTML = '';
+          renderedCount = 0;
+        }
+        const end = Math.min(displayedList.length, state.visibleCount);
+        if (end > renderedCount) {
+          let html = '';
+          for (let i = renderedCount; i < end; i++) {
+            html += photoCardHtml(displayedList[i]);
+          }
+          gridEl.insertAdjacentHTML('beforeend', html);
+          renderedCount = end;
+        }
+        const empty = displayedList.length === 0;
+        emptyEl.classList.toggle('hidden', !empty);
+        gridEl.classList.toggle('hidden', empty);
+        updateLoadMore();
+      }
+
+      // ---------- Lightbox ----------
+      const lbEl = $('lightbox');
+      const lbImg = $('lbImage');
+      const lbImgWrap = $('lbImageWrap');
+      const lbTitle = $('lbTitle');
+      const lbMeta = $('lbMeta');
+      const lbCounter = $('lbCounter');
+      const lbLocate = $('lbLocate');
+      const lbUser = $('lbUser');
+      const lbZone = $('lbZone');
+      const lbZip = $('lbZip');
+      const lbPlayerZip = $('lbPlayerZip');
+      const lbOriginal = $('lbOriginal');
+      const lbPrev = $('lbPrev');
+      const lbNext = $('lbNext');
+      const lbClose = $('lbClose');
+
+      function currentLightboxPhoto() {
+        return lightbox.list[lightbox.index] || null;
+      }
+
+      function renderLightbox() {
+        const p = currentLightboxPhoto();
+        if (!p) return;
+
+        lbTitle.textContent = p.name;
+        const metaRows = [];
+        metaRows.push(`<div><strong>Joueur :</strong> ${escapeHtml(p.user)}</div>`);
+        metaRows.push(`<div><strong>Date :</strong> ${escapeHtml(p.dateText || '—')}</div>`);
+        if (p.hasPosition) {
+          metaRows.push(`<div><strong>Position :</strong> zone (${p.x}, ${p.y})${p.inMap ? '' : ' · hors carte'}</div>`);
+        } else {
+          metaRows.push('<div><strong>Position :</strong> sans coordonnées</div>');
+        }
+        metaRows.push(`<div><strong>ID :</strong> ${p.id}${p.muxxuId ? ` · Muxxu ${escapeHtml(p.muxxuId)}` : ''}${p.twinoidId ? ` · Twinoid ${escapeHtml(p.twinoidId)}` : ''}</div>`);
+        lbMeta.innerHTML = metaRows.join('');
+
+        lbImgWrap.classList.remove('img-missing');
+        lbImg.style.display = '';
+        lbImg.dataset.failed = '';
+        lbImg.dataset.triedOrig = '';
+        lbImg.dataset.orig = p.fallbackUrl || '';
+        lbImg.alt = p.name;
+        lbImg.onerror = function () { handleImgError(lbImg); };
+        lbImg.src = PHOTO_URL(p.id);
+
+        lbLocate.disabled = !p.inMap;
+        lbLocate.textContent = !p.hasPosition ? 'Sans coordonnées' : (p.inMap ? 'Voir sur la carte' : 'Hors carte');
+        lbUser.textContent = `Photos de ${p.user}`;
+        lbZone.disabled = !p.inMap;
+        lbZip.disabled = !p.inMap;
+        lbOriginal.href = p.fallbackUrl || p.photoUrl || PHOTO_URL(p.id);
+        lbCounter.textContent = lightbox.list.length > 1
+          ? `${lightbox.index + 1} / ${lightbox.list.length}`
+          : `ID ${p.id}`;
+        lbPrev.classList.toggle('hidden', lightbox.list.length <= 1);
+        lbNext.classList.toggle('hidden', lightbox.list.length <= 1);
+      }
+
+      function openLightbox(photo, list) {
+        const source = (list && list.length) ? list : (displayedList.length ? displayedList : [photo]);
+        let index = source.findIndex((p) => p.id === photo.id);
+        let usedList = source;
+        if (index < 0) {
+          usedList = [photo];
+          index = 0;
+        }
+        lightbox.list = usedList;
+        lightbox.index = index;
+        lightbox.open = true;
+        renderLightbox();
+        lbEl.classList.remove('hidden');
+        lbClose.focus({ preventScroll: true });
+        map.closePopup(sharedPopup);
+      }
+
+      function closeLightbox() {
+        lightbox.open = false;
+        lbEl.classList.add('hidden');
+      }
+
+      function stepLightbox(delta) {
+        if (!lightbox.open || lightbox.list.length <= 1) return;
+        lightbox.index = (lightbox.index + delta + lightbox.list.length) % lightbox.list.length;
+        renderLightbox();
+      }
+
+      lbClose.addEventListener('click', closeLightbox);
+      lbEl.addEventListener('click', (e) => {
+        if (e.target.matches('[data-lb-close]')) closeLightbox();
+      });
+      lbPrev.addEventListener('click', () => stepLightbox(-1));
+      lbNext.addEventListener('click', () => stepLightbox(1));
+
+      lbLocate.addEventListener('click', () => {
+        const p = currentLightboxPhoto();
+        if (!p) return;
+        closeLightbox();
+        focusPhoto(p);
+      });
+
+      lbUser.addEventListener('click', () => {
+        const p = currentLightboxPhoto();
+        if (!p) return;
+        closeLightbox();
+        filterByUser(p.user);
+      });
+
+      lbZone.addEventListener('click', () => {
+        const p = currentLightboxPhoto();
+        if (!p || !p.inMap) return;
+        closeLightbox();
+        focusZone(p.x, p.y);
+      });
+
+      lbZip.addEventListener('click', () => {
+        const p = currentLightboxPhoto();
+        if (!p || !p.inMap) return;
+        downloadZoneZip(p.x, p.y, lbZip);
+      });
+
+      lbPlayerZip.addEventListener('click', () => {
+        const p = currentLightboxPhoto();
+        if (!p) return;
+        downloadPlayerZip(p.user, lbPlayerZip);
+      });
+
+      document.addEventListener('keydown', (e) => {
+        if (!lightbox.open) return;
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          closeLightbox();
+        } else if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          stepLightbox(-1);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          stepLightbox(1);
+        }
+      });
+
+      // ---------- Actions de navigation ----------
+      function focusPhoto(p) {
+        if (!p.hasPosition) {
+          showToast('Cette photo est sans coordonnées.');
+          return;
+        }
+        if (!p.inMap) {
+          showToast('Cette photo se trouve hors de la carte affichée.');
+          return;
+        }
+        const zoom = Math.min(MAP_MAX_ZOOM, Math.max(map.getZoom(), 9.5));
+        map.setView([p.lat, p.lng], zoom, { animate: false });
+        openPhotoPopup(p, [p.lat, p.lng]);
+      }
+
+      function filterByUser(userName) {
+        filters.user = userName;
+        filters.zone = null;
+        state.viewOnly = false;
+        syncFilterInputs();
+        applyFilters();
+        openSidebar();
+        sidebarScrollEl.scrollTo({ top: 0, behavior: 'smooth' });
+        showToast(`Photos de ${userName}`);
+      }
+
+      function focusZone(x, y) {
+        filters.user = '';
+        filters.zone = { x, y };
+        filters.pos = 'map';
+        state.viewOnly = false;
+        syncFilterInputs();
+        applyFilters();
+        openSidebar();
+        map.setView([-y - 0.5, x + 0.5], Math.max(map.getZoom(), 8.5), { animate: false });
+        openZonePopup(x, y);
+      }
+
+      function openRandomPhoto() {
+        let pool = displayedList.length ? displayedList : baseSorted;
+        if (!pool.length) {
+          showToast('Aucune photo ne correspond aux filtres actuels.');
+          return;
+        }
+        const inMapPool = pool.filter((p) => p.inMap);
+        if (inMapPool.length) pool = inMapPool;
+        const p = pool[Math.floor(Math.random() * pool.length)];
+        openLightbox(p, pool);
+      }
+
+      // ---------- Délégation de clics (popups) ----------
+      document.addEventListener('click', (e) => {
+        const target = e.target.closest('[data-photo-action]');
+        if (!target) return;
+        const action = target.dataset.photoAction;
+
+        if (action === 'lightbox') {
+          const p = photoById.get(Number(target.dataset.id));
+          if (p) openLightbox(p);
+        } else if (action === 'user') {
+          const user = target.dataset.user;
+          map.closePopup(sharedPopup);
+          if (user) filterByUser(user);
+        } else if (action === 'zone') {
+          const x = Number(target.dataset.x);
+          const y = Number(target.dataset.y);
+          map.closePopup(sharedPopup);
+          if (Number.isFinite(x) && Number.isFinite(y)) focusZone(x, y);
+        } else if (action === 'zip') {
+          const x = Number(target.dataset.x);
+          const y = Number(target.dataset.y);
+          if (Number.isFinite(x) && Number.isFinite(y)) downloadZoneZip(x, y, target);
+        }
+      });
+
+      // ---------- Grille de photos ----------
+      gridEl.addEventListener('click', (e) => {
+        const card = e.target.closest('.photo-card');
+        if (!card) return;
+        const p = photoById.get(Number(card.dataset.id));
+        if (!p) return;
+        const actionEl = e.target.closest('[data-action]');
+        if (actionEl) {
+          const action = actionEl.dataset.action;
+          if (action === 'locate') {
+            focusPhoto(p);
+          } else if (action === 'user') {
+            filterByUser(p.user);
+          }
+          return;
+        }
+        openLightbox(p);
+      });
+
+      gridEl.addEventListener('keydown', (e) => {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        const card = e.target.closest('.photo-card');
+        if (!card) return;
+        e.preventDefault();
+        const p = photoById.get(Number(card.dataset.id));
+        if (p) openLightbox(p);
+      });
+
+      loadMoreBtn.addEventListener('click', () => {
+        state.visibleCount += PAGE_SIZE;
+        renderGrid(false);
+      });
+
+      // ---------- Contrôles d'interface ----------
+      function onYearChange() {
+        let from = $('yearFrom').value;
+        let to = $('yearTo').value;
+        let fromNum = from === '' ? null : Number(from);
+        let toNum = to === '' ? null : Number(to);
+        if (fromNum != null && toNum != null && fromNum > toNum) {
+          if (document.activeElement === $('yearFrom')) toNum = fromNum;
+          else fromNum = toNum;
+          $('yearFrom').value = fromNum == null ? '' : String(fromNum);
+          $('yearTo').value = toNum == null ? '' : String(toNum);
+        }
+        filters.yearFrom = fromNum;
+        filters.yearTo = toNum;
+        applyFilters();
+      }
+      $('yearFrom').addEventListener('change', onYearChange);
+      $('yearTo').addEventListener('change', onYearChange);
+
+      $('posFilter').addEventListener('change', (e) => {
+        filters.pos = e.target.value;
+        applyFilters();
+      });
+
+      $('sortSelect').addEventListener('change', (e) => {
+        state.sort = e.target.value;
+        resortAndRender();
+      });
+
+      $('viewOnly').addEventListener('change', (e) => {
+        state.viewOnly = e.target.checked;
+        rebuildDisplayed(true);
+      });
+
+      chipsEl.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-chip]');
+        if (!chip) return;
+        const key = chip.dataset.chip;
+        if (key === 'user') filters.user = '';
+        else if (key === 'year') { filters.yearFrom = null; filters.yearTo = null; }
+        else if (key === 'zone') filters.zone = null;
+        else if (key === 'pos') filters.pos = 'all';
+        syncFilterInputs();
+        applyFilters();
+      });
+
+      $('resetFilters').addEventListener('click', () => {
+        filters.user = '';
+        filters.yearFrom = null;
+        filters.yearTo = null;
+        filters.pos = 'all';
+        filters.zone = null;
+        state.viewOnly = false;
+        state.sort = 'date-asc';
+        syncFilterInputs();
+        applyFilters();
+      });
+
+      const layerSwitchEl = $('layerSwitch');
+
+      function applyLayerMode(mode) {
+        if (mode !== 'heat' && mode !== 'clusters' && mode !== 'none') mode = 'heat';
+        state.layerMode = mode;
+        for (const label of layerSwitchEl.querySelectorAll('.layer-option')) {
+          const input = label.querySelector('input[name="layerMode"]');
+          const active = !!input && input.value === mode;
+          label.classList.toggle('active', active);
+          if (input) input.checked = active;
+        }
+        const mapContainer = map.getContainer();
+        if (mode === 'heat') {
+          mapContainer.classList.remove('heat-hidden');
+          clusterLayer.clearLayers();
+          map.closePopup(sharedPopup);
+          updateHeat();
+        } else {
+          heatLayer.setLatLngs([]);
+          mapContainer.classList.add('heat-hidden');
+          if (mode === 'clusters') {
+            updateMapOverlays();
+          } else {
+            clusterLayer.clearLayers();
+            map.closePopup(sharedPopup);
+          }
+        }
+      }
+
+      layerSwitchEl.addEventListener('change', (e) => {
+        if (e.target && e.target.name === 'layerMode') {
+          applyLayerMode(e.target.value);
+        }
+      });
+
+      $('randomBtn').addEventListener('click', openRandomPhoto);
+      $('exportBtn').addEventListener('click', exportFilteredJson);
+      $('userZipBtn').addEventListener('click', () => {
+        if (filters.user) downloadPlayerZip(filters.user, $('userZipBtn'));
+      });
+
+      // ---------- Panneau latéral ----------
+      const SIDEBAR_MIN_WIDTH = 360;
+      const SIDEBAR_DEFAULT_WIDTH = 560;
+      const SIDEBAR_STORAGE_KEY = 'kubeSidebarWidth';
+      let sidebarWidth = SIDEBAR_DEFAULT_WIDTH;
+      let sidebarResizeState = null;
+      let sidebarResizeRaf = null;
+
+      function sidebarMaxWidth() {
+        return Math.max(SIDEBAR_MIN_WIDTH, Math.min(window.innerWidth - 240, Math.round(window.innerWidth * 0.72)));
+      }
+
+      function clampSidebarWidth(width) {
+        return Math.round(Math.max(SIDEBAR_MIN_WIDTH, Math.min(width, sidebarMaxWidth())));
+      }
+
+      function applySidebarWidth(width, persist) {
+        sidebarWidth = clampSidebarWidth(width);
+        sidebarEl.style.setProperty('--sidebar-width', sidebarWidth + 'px');
+        sidebarResizerEl.setAttribute('aria-valuemin', String(SIDEBAR_MIN_WIDTH));
+        sidebarResizerEl.setAttribute('aria-valuemax', String(Math.round(sidebarMaxWidth())));
+        sidebarResizerEl.setAttribute('aria-valuenow', String(sidebarWidth));
+        if (persist) {
+          try { localStorage.setItem(SIDEBAR_STORAGE_KEY, String(sidebarWidth)); } catch (e) {}
+        }
+        if (sidebarResizeRaf) cancelAnimationFrame(sidebarResizeRaf);
+        sidebarResizeRaf = requestAnimationFrame(() => {
+          sidebarResizeRaf = null;
+          map.invalidateSize();
+        });
+      }
+
+      try {
+        const savedSidebarWidth = Number(localStorage.getItem(SIDEBAR_STORAGE_KEY));
+        if (Number.isFinite(savedSidebarWidth) && savedSidebarWidth > 0) {
+          sidebarWidth = savedSidebarWidth;
+        }
+      } catch (e) {}
+      if (window.innerWidth > 760) applySidebarWidth(sidebarWidth, false);
+
+      sidebarResizerEl.addEventListener('pointerdown', (e) => {
+        if (window.innerWidth <= 760) return;
+        if (e.button !== undefined && e.button !== 0) return;
+        sidebarResizeState = {
+          pointerId: e.pointerId,
+          startX: e.clientX,
+          startWidth: sidebarEl.getBoundingClientRect().width
+        };
+        sidebarEl.classList.add('resizing');
+        document.body.classList.add('sidebar-resizing');
+        try { sidebarResizerEl.setPointerCapture(e.pointerId); } catch (err) {}
+        e.preventDefault();
+      });
+
+      sidebarResizerEl.addEventListener('pointermove', (e) => {
+        if (!sidebarResizeState || e.pointerId !== sidebarResizeState.pointerId) return;
+        const width = sidebarResizeState.startWidth + (sidebarResizeState.startX - e.clientX);
+        applySidebarWidth(width, false);
+      });
+
+      function endSidebarResize(e) {
+        if (!sidebarResizeState) return;
+        if (e && e.pointerId !== undefined && e.pointerId !== sidebarResizeState.pointerId) return;
+        sidebarResizeState = null;
+        sidebarEl.classList.remove('resizing');
+        document.body.classList.remove('sidebar-resizing');
+        applySidebarWidth(sidebarWidth, true);
+      }
+
+      sidebarResizerEl.addEventListener('pointerup', endSidebarResize);
+      sidebarResizerEl.addEventListener('pointercancel', endSidebarResize);
+      sidebarResizerEl.addEventListener('lostpointercapture', endSidebarResize);
+      sidebarResizerEl.addEventListener('dblclick', () => applySidebarWidth(SIDEBAR_DEFAULT_WIDTH, true));
+      sidebarResizerEl.addEventListener('keydown', (e) => {
+        if (window.innerWidth <= 760) return;
+        const step = e.shiftKey ? 48 : 16;
+        if (e.key === 'ArrowLeft') {
+          e.preventDefault();
+          applySidebarWidth(sidebarWidth + step, true);
+        } else if (e.key === 'ArrowRight') {
+          e.preventDefault();
+          applySidebarWidth(sidebarWidth - step, true);
+        } else if (e.key === 'Home') {
+          e.preventDefault();
+          applySidebarWidth(SIDEBAR_DEFAULT_WIDTH, true);
+        }
+      });
+
+      function setSidebar(open) {
+        sidebarEl.classList.toggle('collapsed', !open);
+        sidebarToggleBtn.classList.toggle('hidden', open);
+        setTimeout(() => map.invalidateSize(), 30);
+      }
+
+      function openSidebar() {
+        if (sidebarEl.classList.contains('collapsed')) setSidebar(true);
+      }
+
+      sidebarToggleBtn.addEventListener('click', () => setSidebar(true));
+      $('sidebarClose').addEventListener('click', () => setSidebar(false));
+
+      if (window.innerWidth <= 760) {
+        setSidebar(false);
+      } else {
+        sidebarToggleBtn.classList.add('hidden');
+      }
+
+      window.addEventListener('resize', () => {
+        if (window.innerWidth > 760) {
+          applySidebarWidth(sidebarWidth, false);
+        } else {
+          map.invalidateSize();
+        }
+        if (window.innerWidth > 760 && sidebarEl.classList.contains('collapsed')) {
+          sidebarToggleBtn.classList.remove('hidden');
+        }
+      });
+
+      // ---------- Mise à jour carte / vue ----------
+      function scheduleMapUpdate() {
+        if (mapRaf) return;
+        mapRaf = requestAnimationFrame(() => {
+          mapRaf = null;
+          updateMapOverlays();
+          if (state.viewOnly) {
+            clearTimeout(viewTimer);
+            viewTimer = setTimeout(() => {
+              if (!state.viewOnly) return;
+              rebuildDisplayed(true);
+            }, 140);
           }
         });
+      }
 
-        var reset = L.Control.extend({
-          options: {
-            position: 'topright'
-          },
-          onAdd: function (map) {
-            var container = L.DomUtil.create('div', 'leaflet-control-custom');
-            container.innerHTML = 'Reset';
+      map.on('moveend zoomend', scheduleMapUpdate);
 
-            container.onclick = function () {
-              forceCluster = false;
-              forceHeatMap = false;
-              hideAll = false;
-
-              updateLayers();
-            }
-
-            return container;
-          }
+      // ---------- Export JSON ----------
+      function exportFilteredJson() {
+        const list = displayedList.length ? displayedList : baseSorted;
+        if (!list.length) {
+          showToast('Aucune photo à exporter.');
+          return;
+        }
+        const data = list.map((p) => {
+          const out = {
+            id: p.id,
+            name: p.name,
+            pos: [p.x, p.y],
+            date: p.dateText,
+            muxxuId: p.muxxuId || undefined,
+            userName: p.user,
+            photoUrl: p.photoUrl || undefined
+          };
+          if (p.twinoidId) out.twinoidId = p.twinoidId;
+          return out;
         });
+        const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `kube_photos_${data.length}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 4000);
+        showToast(`Export JSON : ${nf.format(data.length)} photo${data.length > 1 ? 's' : ''}`);
+      }
 
-        var hideAllButton = L.Control.extend({
-          options: {
-            position: 'topright'
-          },
-          onAdd: function (map) {
-            var container = L.DomUtil.create('div', 'leaflet-control-custom');
-            container.innerHTML = 'Hide All';
+      // ---------- Téléchargement ZIP ----------
+      async function downloadPhotosZip(photos, baseName, label, buttonEl, defaultText) {
+        if (zipRunning) {
+          showToast('Un ZIP est déjà en préparation…');
+          return;
+        }
+        if (typeof JSZip === 'undefined') {
+          showToast('JSZip n\'est pas disponible.');
+          return;
+        }
+        if (!photos.length) return;
 
-            container.onclick = function () {
-              hideAll = true;
-              forceCluster = false;
-              forceHeatMap = false;
+        zipRunning = true;
+        const originalText = buttonEl ? buttonEl.textContent : '';
+        if (buttonEl) {
+          buttonEl.disabled = true;
+          buttonEl.textContent = 'ZIP…';
+        }
+        showToast(`Préparation du ZIP ${label} (${nf.format(photos.length)} photos)…`, 4000);
 
-              updateLayers();
-            }
-
-            return container;
-          }
-        });
-
-        map.addControl(new forceHeatMapButton());
-        map.addControl(new forceClusterButton());
-        map.addControl(new hideAllButton());
-        map.addControl(new reset());
-
-        window.downloadZip = function(x, y) {
+        try {
           const zip = new JSZip();
           const folder = zip.folder('images');
-          const promises = [];
-          data.forEach(point => {
-            if (point == null || point.pos == null || point.pos[0] != x || point.pos[1] != y) {
-              return null;
+          let done = 0;
+          let ok = 0;
+          let missing = 0;
+          const metadata = [];
+          const queue = photos.slice();
+          const workers = Array.from({ length: Math.min(4, queue.length) }, async () => {
+            while (queue.length) {
+              const p = queue.shift();
+              try {
+                const res = await fetch(PHOTO_URL(p.id));
+                if (!res.ok) {
+                  missing++;
+                } else {
+                  const blob = await res.blob();
+                  const base = `${p.id}_${p.user}_${p.name}`
+                    .replace(/[^a-z0-9_-]+/gi, '_')
+                    .replace(/^_+|_+$/g, '')
+                    .slice(0, 90) || String(p.id);
+                  folder.file(`${base}.webp`, blob);
+                  const info = {
+                    id: p.id,
+                    name: p.name,
+                    pos: [p.x, p.y],
+                    date: p.dateText,
+                    userName: p.user,
+                    muxxuId: p.muxxuId || undefined,
+                    twinoidId: p.twinoidId || undefined,
+                    photoUrl: p.photoUrl || undefined
+                  };
+                  folder.file(`${base}.json`, JSON.stringify(info, null, 2));
+                  metadata.push(info);
+                  ok++;
+                }
+              } catch (err) {
+                missing++;
+              }
+              done++;
+              if (done % 25 === 0 || done === photos.length) {
+                showToast(`ZIP ${label} : ${done} / ${photos.length}…`, 1500);
+              }
             }
-            const url = `${root}/photos/${point.id}.webp`;
-            const promise = fetch(url)
-              .then(response => response.blob())
-              .then(blob => {
-                const filename = `${point.id}_${point.userName}_${point.name}`.replace(/[^a-z0-9]/gi, '_');
-                folder.file(`${filename}.txt`, JSON.stringify(point, null, 2));
-                folder.file(`${filename}.webp`, blob);
-                console.log("Downloaded", filename);
-              });
-            promises.push(promise);
           });
+          await Promise.all(workers);
+          folder.file('photos.json', JSON.stringify(metadata, null, 2));
 
-          Promise.all(promises).then(() => {
-            zip.generateAsync({ type: "blob" }).then(function (content) {
-              console.log("Generated zip");
-              const a = document.createElement('a');
-              a.href = URL.createObjectURL(content);
-              a.download = `images_${x}_${y}.zip`;
-              a.click();
-            });
-          });
+          const content = await zip.generateAsync({ type: 'blob' });
+          const url = URL.createObjectURL(content);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `${baseName}.zip`;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 6000);
+          showToast(
+            `ZIP prêt : ${nf.format(ok)} photo${ok > 1 ? 's' : ''}` +
+            (missing ? ` (${nf.format(missing)} indisponible${missing > 1 ? 's' : ''})` : ''),
+            4200
+          );
+        } catch (err) {
+          console.error(err);
+          showToast('Erreur pendant la création du ZIP.');
+        } finally {
+          zipRunning = false;
+          if (buttonEl && document.body.contains(buttonEl)) {
+            buttonEl.disabled = false;
+            buttonEl.textContent = originalText || defaultText || 'ZIP';
+          }
+        }
+      }
+
+      async function downloadZoneZip(x, y, buttonEl) {
+        if (zipRunning) {
+          showToast('Un ZIP est déjà en préparation…');
+          return;
+        }
+        if (typeof JSZip === 'undefined') {
+          showToast('JSZip n\'est pas disponible.');
+          return;
+        }
+        const photos = allPhotos.filter((p) => p.x === x && p.y === y);
+        if (!photos.length) {
+          showToast(`Aucune photo en zone (${x}, ${y}).`);
+          return;
+        }
+        return downloadPhotosZip(photos, `images_${x}_${y}`, `de la zone (${x}, ${y})`, buttonEl, 'ZIP de la zone');
+      }
+
+      async function downloadPlayerZip(userName, buttonEl) {
+        if (!userName) {
+          showToast('Sélectionnez un joueur.');
+          return;
+        }
+        const photos = allPhotos.filter((p) => p.user === userName);
+        if (!photos.length) {
+          showToast(`Aucune photo pour ${userName}.`);
+          return;
+        }
+        const safeName = String(userName)
+          .replace(/[^a-z0-9_-]+/gi, '_')
+          .replace(/^_+|_+$/g, '')
+          .slice(0, 60) || 'joueur';
+        return downloadPhotosZip(photos, `joueur_${safeName}`, `de ${userName}`, buttonEl, 'ZIP du joueur');
+      }
+
+      window.downloadZip = function (x, y) {
+        return downloadZoneZip(Number(x), Number(y));
+      };
+
+      window.downloadPlayerZip = function (userName) {
+        return downloadPlayerZip(String(userName));
+      };
+
+      // ---------- Données ----------
+      function normalizePhoto(raw) {
+        if (!raw || typeof raw !== 'object') return null;
+        let x = null;
+        let y = null;
+        let hasPosition = false;
+        if (Array.isArray(raw.pos) && raw.pos.length >= 2) {
+          const rawX = raw.pos[0];
+          const rawY = raw.pos[1];
+          if (rawX != null && rawY != null) {
+            x = Number(rawX);
+            y = Number(rawY);
+            if (!Number.isFinite(x) || !Number.isFinite(y)) return null;
+            if (Math.abs(x) > 100000 || Math.abs(y) > 100000) return null;
+            hasPosition = true;
+          } else if (rawX != null || rawY != null) {
+            return null;
+          }
+        } else if (raw.pos != null) {
+          return null;
+        }
+        // pos [null, null] ou absente : coordonnées cachées, photo sans position.
+
+        const name = cleanName(raw.name);
+        const user = raw.userName != null && String(raw.userName).trim() !== ''
+          ? String(raw.userName)
+          : 'Inconnu';
+        const dateInfo = parseDate(raw.date);
+        const inMap = hasPosition && x >= WORLD_MIN_X && x <= WORLD_MAX_X && y >= WORLD_MIN_Y && y <= WORLD_MAX_Y;
+        const id = Number(raw.id);
+        const muxxuId = raw.muxxuId != null ? String(raw.muxxuId) : '';
+        const twinoidId = raw.twinoidId != null ? String(raw.twinoidId) : '';
+        const rawUrl = raw.photoUrl != null ? String(raw.photoUrl) : '';
+        let fallbackUrl = '';
+        const dataIndex = rawUrl.indexOf('/data:image/');
+        if (dataIndex >= 0) {
+          fallbackUrl = rawUrl.slice(dataIndex + 1);
+        } else if (rawUrl.startsWith('http') && !rawUrl.includes('imgup.motion-twin.com')) {
+          fallbackUrl = rawUrl;
+        }
+        return {
+          id,
+          name,
+          user,
+          x,
+          y,
+          hasPosition,
+          inMap,
+          lng: hasPosition ? x + 0.5 : null,
+          lat: hasPosition ? -y - 0.5 : null,
+          ts: dateInfo.ts,
+          year: dateInfo.year,
+          dateShort: dateInfo.short,
+          dateText: raw.date != null ? String(raw.date) : '',
+          photoUrl: rawUrl,
+          fallbackUrl,
+          muxxuId,
+          twinoidId
         };
-      })
-      .catch(error => console.error('Erreur lors du chargement des points:', error));
+      }
 
+      // ---------- Sélecteur joueur avec recherche ----------
+      const userComboEl = $('userCombo');
+      const userInputEl = $('userFilterInput');
+      const userMenuEl = $('userFilterMenu');
+      const userListEl = $('userFilterList');
+      const userEmptyEl = $('userFilterEmpty');
+
+      function normalizeUserQuery(value) {
+        return normalizeText(value).replace(/\s+/g, ' ').trim();
+      }
+
+      function updateUserInputDisplay() {
+        if (userComboOpen) return;
+        userInputEl.value = filters.user || '';
+        userInputEl.placeholder = `Tous les joueurs (${nf.format(usersList.length)})`;
+      }
+
+      function closeUserCombo() {
+        userComboOpen = false;
+        userMenuEl.classList.add('hidden');
+        userComboEl.classList.remove('is-open');
+        userInputEl.setAttribute('aria-expanded', 'false');
+        comboActiveIndex = -1;
+      }
+
+      function openUserCombo() {
+        userComboOpen = true;
+        userMenuEl.classList.remove('hidden');
+        userComboEl.classList.add('is-open');
+        userInputEl.setAttribute('aria-expanded', 'true');
+      }
+
+      function setComboActive(index) {
+        if (!comboMatches.length) {
+          comboActiveIndex = -1;
+          return;
+        }
+        comboActiveIndex = (index + comboMatches.length) % comboMatches.length;
+        const options = userListEl.querySelectorAll('.combo-option');
+        for (let i = 0; i < options.length; i++) {
+          options[i].classList.toggle('is-active', i === comboActiveIndex);
+        }
+        const active = options[comboActiveIndex];
+        if (active && active.scrollIntoView) active.scrollIntoView({ block: 'nearest' });
+      }
+
+      function renderUserOptions(query, preferSelected) {
+        const q = normalizeUserQuery(query);
+        comboMatches = [];
+        if (!q || normalizeUserQuery('Tous les joueurs').includes(q)) {
+          comboMatches.push({ value: '', label: 'Tous les joueurs', count: usersList.length });
+        }
+        for (const item of usersList) {
+          if (!q || normalizeUserQuery(item.name).includes(q)) {
+            comboMatches.push({ value: item.name, label: item.name, count: item.count });
+          }
+        }
+        if (!comboMatches.length) {
+          userListEl.innerHTML = '';
+          userEmptyEl.classList.remove('hidden');
+          comboActiveIndex = -1;
+          return;
+        }
+        userEmptyEl.classList.add('hidden');
+        let activeIdx = 0;
+        if (preferSelected) {
+          const selectedIdx = comboMatches.findIndex((opt) => opt.value === filters.user);
+          if (selectedIdx >= 0) activeIdx = selectedIdx;
+        }
+        comboActiveIndex = activeIdx;
+        userListEl.innerHTML = comboMatches.map((opt, i) => {
+          const selected = opt.value === filters.user;
+          return `<button type="button" class="combo-option${i === activeIdx ? ' is-active' : ''}" role="option" aria-selected="${selected ? 'true' : 'false'}" data-user="${escapeAttr(opt.value)}">` +
+            `<span class="combo-option-name">${escapeHtml(opt.label)}</span>` +
+            `<span class="combo-option-count">${nf.format(opt.count)}</span></button>`;
+        }).join('');
+        const activeEl = userListEl.querySelectorAll('.combo-option')[activeIdx];
+        if (activeEl && activeEl.scrollIntoView) activeEl.scrollIntoView({ block: 'nearest' });
+      }
+
+      function selectUser(userName) {
+        filters.user = userName;
+        closeUserCombo();
+        updateUserInputDisplay();
+        applyFilters();
+      }
+
+      userInputEl.addEventListener('focus', () => {
+        openUserCombo();
+        const query = userInputEl.value === (filters.user || '') ? '' : userInputEl.value;
+        renderUserOptions(query, true);
+        if (filters.user) userInputEl.select();
+      });
+
+      userInputEl.addEventListener('input', () => {
+        if (!userComboOpen) openUserCombo();
+        renderUserOptions(userInputEl.value, false);
+      });
+
+      userInputEl.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+          e.preventDefault();
+          if (!userComboOpen) {
+            openUserCombo();
+            renderUserOptions('', true);
+          }
+          if (comboMatches.length) {
+            setComboActive(comboActiveIndex + (e.key === 'ArrowDown' ? 1 : -1));
+          }
+        } else if (e.key === 'Enter') {
+          if (userComboOpen && comboMatches.length) {
+            e.preventDefault();
+            const opt = comboMatches[comboActiveIndex] || comboMatches[0];
+            if (opt) selectUser(opt.value);
+          }
+        } else if (e.key === 'Escape') {
+          if (userComboOpen) {
+            e.preventDefault();
+            closeUserCombo();
+            updateUserInputDisplay();
+            userInputEl.blur();
+          }
+        }
+      });
+
+      userInputEl.addEventListener('blur', () => {
+        setTimeout(() => {
+          if (!userComboOpen) return;
+          if (!userComboEl.contains(document.activeElement)) {
+            closeUserCombo();
+            updateUserInputDisplay();
+          }
+        }, 120);
+      });
+
+      userListEl.addEventListener('click', (e) => {
+        const btn = e.target.closest('.combo-option');
+        if (!btn) return;
+        selectUser(btn.dataset.user || '');
+      });
+
+      document.addEventListener('pointerdown', (e) => {
+        if (!userComboOpen) return;
+        if (!userComboEl.contains(e.target)) {
+          closeUserCombo();
+          updateUserInputDisplay();
+        }
+      });
+
+      function populateFilters() {
+        // Joueurs
+        usersList = Array.from(usersCount.entries())
+          .map(([name, count]) => ({ name, count }))
+          .sort((a, b) => collator.compare(a.name, b.name));
+        closeUserCombo();
+        updateUserInputDisplay();
+
+        // Années
+        const years = Array.from(yearsSet).filter((y) => Number.isFinite(y)).sort((a, b) => a - b);
+        for (const id of ['yearFrom', 'yearTo']) {
+          const select = $(id);
+          select.innerHTML = '';
+          const anyOpt = document.createElement('option');
+          anyOpt.value = '';
+          anyOpt.textContent = 'Toutes';
+          select.appendChild(anyOpt);
+          for (const year of years) {
+            const opt = document.createElement('option');
+            opt.value = String(year);
+            opt.textContent = String(year);
+            select.appendChild(opt);
+          }
+        }
+        $('yearFrom').value = filters.yearFrom == null ? '' : String(filters.yearFrom);
+        $('yearTo').value = filters.yearTo == null ? '' : String(filters.yearTo);
+
+        // Positions
+        const posSelect = $('posFilter');
+        const labels = {
+          map: `Sur la carte (${nf.format(mapCount)})`,
+          out: `Hors carte (${nf.format(outCount)})`,
+          noc: `Sans coordonnées (${nf.format(hiddenCount)})`,
+          all: `Toutes les photos (${nf.format(allPhotos.length)})`
+        };
+        for (const opt of posSelect.options) {
+          if (labels[opt.value]) opt.textContent = labels[opt.value];
+        }
+        posSelect.value = filters.pos;
+
+        $('sortSelect').value = state.sort;
+        $('viewOnly').checked = state.viewOnly;
+      }
+
+      // ---------- Loader ----------
+      function setLoaderProgress(percent, detail) {
+        if (percent == null) {
+          loaderBarEl.classList.add('indeterminate');
+          loaderBarEl.style.width = '';
+        } else {
+          loaderBarEl.classList.remove('indeterminate');
+          loaderBarEl.style.width = `${Math.max(0, Math.min(100, percent))}%`;
+        }
+        if (detail != null) loaderDetailEl.textContent = detail;
+      }
+
+      function showLoaderError(message) {
+        loaderEl.classList.add('error');
+        loaderEl.classList.remove('is-done');
+        loaderTitleEl.textContent = 'Impossible de charger l\'archive';
+        loaderDetailEl.textContent = message;
+        loaderBarEl.style.width = '100%';
+        retryBtn.classList.remove('hidden');
+      }
+
+      function resetLoaderUi() {
+        loaderEl.classList.remove('error', 'is-done');
+        loaderTitleEl.textContent = 'Chargement de l\'archive Kube…';
+        loaderDetailEl.textContent = 'Connexion au serveur…';
+        loaderBarEl.classList.remove('indeterminate');
+        loaderBarEl.style.width = '0%';
+        retryBtn.classList.add('hidden');
+      }
+
+      async function loadArchive() {
+        if (loading) return;
+        loading = true;
+        resetLoaderUi();
+        photoById = new Map();
+        usersCount = new Map();
+        yearsSet = new Set();
+        mapCount = 0;
+        outCount = 0;
+        hiddenCount = 0;
+        allPhotos = [];
+        filteredPoints = [];
+        baseSorted = [];
+        displayedList = [];
+
+        try {
+          let response;
+          try {
+            response = await fetch(PHOTOS_URL);
+          } catch (err) {
+            throw new Error('Connexion impossible. Vérifiez votre connexion ou ouvrez le site via HTTP(S).');
+          }
+          if (!response.ok) {
+            throw new Error(`Le serveur a répondu HTTP ${response.status}.`);
+          }
+
+          const total = Number(response.headers.get('content-length')) || 0;
+          let text = '';
+
+          if (response.body && typeof response.body.getReader === 'function') {
+            const reader = response.body.getReader();
+            const chunks = [];
+            let received = 0;
+            let lastUi = 0;
+            while (true) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              chunks.push(value);
+              received += value.length;
+              const now = performance.now();
+              if (now - lastUi > 80) {
+                lastUi = now;
+                const label = total
+                  ? `${formatMo(received)} / ${formatMo(total)} téléchargés`
+                  : `${formatMo(received)} téléchargés`;
+                setLoaderProgress(total ? (received / total) * 76 : null, label);
+                await new Promise((resolve) => setTimeout(resolve, 0));
+              }
+            }
+            setLoaderProgress(78, `${formatMo(received)} téléchargés — lecture du JSON…`);
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            text = await new Blob(chunks).text();
+          } else {
+            setLoaderProgress(null, 'Téléchargement en cours…');
+            text = await response.text();
+            setLoaderProgress(78, 'Lecture du JSON…');
+          }
+
+          await new Promise((resolve) => setTimeout(resolve, 20));
+          setLoaderProgress(80, 'Analyse des données…');
+          await new Promise((resolve) => setTimeout(resolve, 0));
+
+          let raw;
+          try {
+            raw = JSON.parse(text);
+          } catch (err) {
+            throw new Error('Le fichier photos.json est invalide.');
+          }
+          text = null;
+          if (!Array.isArray(raw)) {
+            throw new Error('Format inattendu pour photos.json.');
+          }
+
+          rawCount = raw.length;
+          const out = [];
+          const CHUNK = 15000;
+          for (let start = 0; start < raw.length; start += CHUNK) {
+            const end = Math.min(raw.length, start + CHUNK);
+            for (let i = start; i < end; i++) {
+              const p = normalizePhoto(raw[i]);
+              if (!p) continue;
+              out.push(p);
+              photoById.set(p.id, p);
+              usersCount.set(p.user, (usersCount.get(p.user) || 0) + 1);
+              if (p.year != null) yearsSet.add(p.year);
+              if (p.inMap) mapCount++;
+              else if (p.hasPosition) outCount++;
+              else hiddenCount++;
+            }
+            setLoaderProgress(
+              80 + (end / raw.length) * 18,
+              `Indexation des photos… ${nf.format(end)} / ${nf.format(raw.length)}`
+            );
+            await new Promise((resolve) => setTimeout(resolve, 0));
+          }
+          raw = null;
+          allPhotos = out;
+
+          populateFilters();
+          applyFilters();
+          updateCoordinateHud(null);
+
+          setLoaderProgress(100, `${nf.format(mapCount)} photos sur la carte · ${nf.format(hiddenCount)} sans coordonnées`);
+          await new Promise((resolve) => setTimeout(resolve, 220));
+          loaderEl.classList.add('is-done');
+          requestAnimationFrame(() => {
+            map.invalidateSize();
+            fitWorld(false);
+          });
+        } catch (err) {
+          console.error(err);
+          showLoaderError(err.message || String(err));
+        } finally {
+          loading = false;
+        }
+      }
+
+      retryBtn.addEventListener('click', loadArchive);
+
+      // Démarrage
+      loadArchive();
+    })();
   </script>
 </body>
 
