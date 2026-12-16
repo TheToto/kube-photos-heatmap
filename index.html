@@ -1272,6 +1272,7 @@
   <script src="https://unpkg.com/leaflet.heat@0.2.0/dist/leaflet-heat.js"></script>
   <script src="https://unpkg.com/jszip@3.10.1/dist/jszip.min.js"></script>
   <script src="tiles_manifest.js"></script>
+  <script src="tiles_manifest_detail.js"></script>
   <script>
     (function () {
       'use strict';
@@ -1279,6 +1280,7 @@
       const ARCHIVE_ROOT = 'https://thetoto.github.io/kube-photos-archive';
       const PHOTOS_URL = `${ARCHIVE_ROOT}/photos.json`;
       const PHOTO_URL = (id) => `${ARCHIVE_ROOT}/photos/${id}.webp`;
+      const TILES_ROOT = 'https://raw.githubusercontent.com/TheToto/kube-photos-heatmap/tiles/';
 
       // Carte complète générée depuis les chunks de la DB Kube (312 114 chunks).
       // Zones : x de -9528 à 18743, y de -11752 à 18535.
@@ -1533,7 +1535,7 @@
       new BaseTileLayer('output_images/zoom_level_{z}/chunk_{x}_{y}.png', {
         tileSize: 256,
         minZoom: MAP_MIN_ZOOM,
-        maxZoom: MAP_MAX_ZOOM,
+        maxZoom: 7.5,
         minNativeZoom: MAP_MIN_ZOOM,
         maxNativeZoom: BASE_MAX_NATIVE_ZOOM,
         bounds: WORLD_BOUNDS,
@@ -1541,16 +1543,23 @@
         keepBuffer: 2
       }).addTo(map);
 
-      // Détail haute résolution (32 px/zone) généré à la demande depuis la DB
-      // pour toute la carte (zones hors de la carte historique comprises).
-      const DynamicDetailTileLayer = L.TileLayer.extend({
+      // Détail haute résolution global pré-généré depuis la DB (z8..z11, WebP
+      // sans perte), servi en direct depuis la branche « tiles » de GitHub.
+      const detailTileIndex = {};
+      const detailManifest = window.KUBE_DETAIL_TILE_MANIFEST || {};
+      Object.keys(detailManifest).forEach((z) => {
+        detailTileIndex[z] = new Set(detailManifest[z]);
+      });
+      const DetailTileLayer = L.TileLayer.extend({
         getTileUrl: function (coords) {
           const z = this._getZoomForUrl();
-          return 'api/tile/' + z + '/' + coords.x + '/' + coords.y + '.png';
+          const set = detailTileIndex[String(z)];
+          if (!set || !set.has(coords.x + '_' + coords.y)) return TRANSPARENT_TILE;
+          return TILES_ROOT + 'zoom_level_' + z + '/chunk_' + coords.x + '_' + coords.y + '.webp';
         }
       });
 
-      const dynamicDetailLayer = new DynamicDetailTileLayer('', {
+      new DetailTileLayer('', {
         tileSize: 256,
         minZoom: 7.5,
         maxZoom: MAP_MAX_ZOOM,
@@ -1559,32 +1568,8 @@
         bounds: WORLD_BOUNDS,
         noWrap: true,
         keepBuffer: 2,
-        zIndex: 2
-      });
-
-      // Sur GitHub Pages (statique), /api/tile n'existe pas : on garde les
-      // tuiles de base agrandies. En local avec server.py, on ajoute le détail.
-      fetch('api/tile/8/0/0.png', { cache: 'no-store' })
-        .then(function (res) {
-          const type = res.headers.get('content-type') || '';
-          if (res.ok && type.indexOf('image/') === 0) {
-            dynamicDetailLayer.addTo(map);
-          }
-        })
-        .catch(function () {});
-
-      // Détail haute résolution (32 px/zone) conservé pour la carte historique
-      // centrale de 200x200 zones (zones -100..99).
-      L.tileLayer('detail_images/zoom_level_{z}/chunk_{x}_{y}.png', {
-        tileSize: 256,
-        minZoom: 6,
-        maxZoom: MAP_MAX_ZOOM,
-        minNativeZoom: 6,
-        maxNativeZoom: 11,
-        bounds: L.latLngBounds([[-104, -104], [104, 104]]),
-        noWrap: true,
-        keepBuffer: 2,
-        zIndex: 3
+        zIndex: 2,
+        errorTileUrl: TRANSPARENT_TILE
       }).addTo(map);
 
       function fitWorld(animate) {
